@@ -67,6 +67,8 @@ input[type=range]::-moz-range-thumb{width:10px;height:16px;background:var(--ink)
 .vrow select{font-size:13px}
 #stage{position:relative;background:#000;overflow:hidden}
 #stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#stage video.srcvid{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:0;pointer-events:none}
+#stage #view{z-index:1}
 .hud{position:absolute;font:13px/1.35 var(--mono);color:var(--ink);text-shadow:0 0 6px #000,0 0 2px #000;pointer-events:none;display:none;font-variant-numeric:tabular-nums}
 .hud b{font-weight:500;font-size:15px}
 .hud span{color:var(--dim)}
@@ -252,6 +254,7 @@ const TUNING = {
   FADED_SAVE_W: 480,     // paper's faded-picture ground is kept in presets/session as a JPEG this wide; 240–960 (wider = sharper, more storage)
   FADED_SAVE_Q: 0.75,    // its JPEG quality; 0.5–0.9
   COMPOSE_MAX_W: 1280,   // the drawn-on picture is composed at most this wide; 640–1920
+  VIDEO_WATCH_MS: 700,   // how often a file video is checked for having stalled or been paused by the browser (then restarted); 300–2000
   PICKER_CANCEL_MS: 800, // browsers without the picker's cancel event: this long after the page regains focus with no file, the menu reverts; 300–2000
   FILE_NAME_MAX: 20,     // longest file name shown in the Picture menu before it is cut short with … ahead of the extension (the menu is narrow); 12–40
   HUD_INSET_TOP: 64,     // HUD view: room kept above the picture for the top readouts (CSS px); 40–120
@@ -1272,13 +1275,14 @@ function setSourceFile(file){
   } else {
     // Muted, inline and in the page (Safari and iPhone only decode a
     // video that is), started at once from the tap that chose it; it
-    // becomes the picture as soon as its size is known
+    // becomes the picture as soon as its size is known. It sits full size
+    // behind the stage canvas rather than hidden: Safari pauses a muted
+    // video it considers invisible, which left only the first frame
     const vd=document.createElement('video');
     vd.muted=true; vd.defaultMuted=true; vd.setAttribute('muted','');
     vd.loop=true; vd.playsInline=true; vd.setAttribute('playsinline',''); vd.setAttribute('webkit-playsinline','');
-    vd.autoplay=true; vd.preload='auto';
-    vd.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1';
-    document.body.appendChild(vd); SRC.vid=vd;
+    vd.preload='auto'; vd.className='srcvid';
+    $('stage').insertBefore(vd, $('view')); SRC.vid=vd; VW.t=-1; VW.still=0; VW.asked=0;
     let ready=false;
     const note=t=>{ if(SRC.vid===vd) $('srcNote').textContent=`${file.name} — ${t}`; };
     note('loading the video…');
@@ -1287,9 +1291,10 @@ function setSourceFile(file){
       note(`video ${vd.videoWidth}×${vd.videoHeight}`);
       if(vd.paused){ const q=vd.play(); if(q&&q.catch) q.catch(()=>toast('Tap the picture to start the video')); } };
     ['loadedmetadata','loadeddata','canplay','playing'].forEach(ev=>vd.addEventListener(ev, go));
-    vd.onerror=()=>{ if(SRC.vid!==vd) return; const c=vd.error?vd.error.code:0;
-      const why = c===4 ? 'this browser cannot play its format (an iPhone .mov is often HEVC: try an .mp4 in H.264)' : c===3 ? 'the video could not be decoded' : c===2 ? 'it could not be read' : 'it would not load';
-      note(`can't play: ${why} [code ${c}]`); toast("Can't play that video: see the note under the button"); };
+    vd.onerror=()=>{ if(SRC.vid!==vd) return; const c=vd.error?vd.error.code:0, msg=(vd.error&&vd.error.message)||'';
+      const why = c===4 ? 'this browser cannot play its format' : c===3 ? 'the video could not be decoded' : c===2 ? 'it could not be read' : 'it would not load';
+      note(`can't play: ${why} [code ${c}]${msg?' · '+msg.slice(0,90):''}`); toast("Can't play that video: see the note under the button");
+      detectVideoCodec(file).then(cd=>{ if(SRC.vid===vd && cd) note(`can't play: ${why} [code ${c}] · ${cd.name} (${cd.tag}). ${cd.tip}`); }); };
     vd.src=url;
     const pr=vd.play(); if(pr && pr.catch) pr.catch(()=>{});
     setTimeout(()=>{ if(!ready && SRC.vid===vd && !vd.error){ note(`not started after 6 s (ready state ${vd.readyState}): tap the picture, or try an .mp4`); toast('That video has not started'); } }, 6000);
@@ -1722,6 +1727,7 @@ function fitRect(){
    --------------------------------------------------------------------- */
 function frame(now){
   requestAnimationFrame(frame);
+  if(now-VW.last > TUNING.VIDEO_WATCH_MS){ VW.last=now; watchVideo(now); }
   const dt=(now-lastFrameT)/1000; lastFrameT=now;
   fpsAcc+=dt; fpsN++; if(now-fpsT>500){ fpsShow=fpsN/Math.max(1e-3,fpsAcc); fpsAcc=0; fpsN=0; fpsT=now; }
   if(SRC.kind==='demo') drawDemo(now/1000);
@@ -1733,6 +1739,64 @@ function frame(now){
   for(let i=0;i<K;i++) if(S.drawn[i] && S.drawn[i].level>0.01 && C.playing) sounding++;
   const a=1-Math.exp(-Math.max(dt,0.001)/TUNING.NOTES_SMOOTH); notesEma+=(sounding-notesEma)*a;
   if(now-lastUi>100){ lastUi=now; updateReadouts(); }
+}
+
+/* ---------------------------------------------------------------------
+   detectVideoCodec — reads the video track's codec tag straight from the
+   file (the sample-description box of a .mov / .mp4, searched for in its
+   first and last few MB, where the header sits) and says what it is and
+   what to do when the browser can't decode it. Resolves null if unknown
+   --------------------------------------------------------------------- */
+const CODECS = {
+  avc1:['H.264',''], avc3:['H.264',''],
+  hvc1:['HEVC (H.265)','HEVC plays in Safari and recent Chrome on a Mac with hardware decoding; if not, export as H.264 (on iPhone: Settings › Camera › Formats › Most Compatible, or share as .mp4).'],
+  hev1:['HEVC (H.265)','Export as H.264 .mp4, or try Safari.'],
+  dvh1:['Dolby Vision HDR HEVC','iPhone HDR video: browsers often show the first frame and stop. Turn HDR off when exporting, or convert to H.264 SDR .mp4.'],
+  dvhe:['Dolby Vision HDR HEVC','Convert to H.264 SDR .mp4.'],
+  apcn:['Apple ProRes 422','Browsers can\'t play ProRes: export as H.264 .mp4.'], apch:['Apple ProRes 422 HQ','Browsers can\'t play ProRes: export as H.264 .mp4.'],
+  apcs:['Apple ProRes 422 LT','Browsers can\'t play ProRes: export as H.264 .mp4.'], apco:['Apple ProRes 422 Proxy','Browsers can\'t play ProRes: export as H.264 .mp4.'],
+  ap4h:['Apple ProRes 4444','Browsers can\'t play ProRes: export as H.264 .mp4.'], ap4x:['Apple ProRes 4444 XQ','Browsers can\'t play ProRes: export as H.264 .mp4.'],
+  hap1:['HAP','Browsers can\'t play HAP: export as H.264 .mp4.'], Hap1:['HAP','Browsers can\'t play HAP: export as H.264 .mp4.'], Hap5:['HAP Alpha','Browsers can\'t play HAP: export as H.264 .mp4.'], HapY:['HAP Q','Browsers can\'t play HAP: export as H.264 .mp4.'],
+  jpeg:['Motion JPEG','Export as H.264 .mp4.'], mp4v:['MPEG-4 Part 2','Export as H.264 .mp4.'],
+  av01:['AV1','Needs a recent browser with AV1 support; or export as H.264 .mp4.'], vp09:['VP9','Export as H.264 .mp4, or try Chrome.']
+};
+async function detectVideoCodec(file){
+  try{
+    const span=4*1024*1024, parts=[file.slice(0,span)];
+    if(file.size>span) parts.push(file.slice(Math.max(span,file.size-span)));
+    for(const part of parts){
+      const b=new Uint8Array(await part.arrayBuffer());
+      for(let i=0;i+20<b.length;i++){
+        if(b[i]!==0x73||b[i+1]!==0x74||b[i+2]!==0x73||b[i+3]!==0x64) continue;   // 'stsd'
+        // after 'stsd': version/flags(4) count(4), then the entry: size(4) format(4)
+        const tag=String.fromCharCode(b[i+16],b[i+17],b[i+18],b[i+19]);
+        if(CODECS[tag]){
+          const [name,tip0]=CODECS[tag];
+          const tip = tip0 || 'H.264 normally plays everywhere: the file may be 10-bit or 4:2:2 H.264, which browsers don\'t decode. Export as 8-bit H.264 .mp4.';
+          return {tag, name, tip};
+        }
+      }
+    }
+  }catch(e){}
+  return null;
+}
+
+/* ---------------------------------------------------------------------
+   watchVideo — keeps a file video running. If the browser has paused it
+   (Safari power saving, a tab switch) or its time has stopped moving, it
+   is asked to play again; if the browser refuses without a tap, a toast
+   asks for one (the tap handler starts it). Runs every VIDEO_WATCH_MS
+   --------------------------------------------------------------------- */
+const VW={last:0, t:-1, still:0, asked:0};
+function watchVideo(now){
+  const vd=SRC.vid;
+  if(!vd || SRC.kind!=='video' || SRC.el!==vd || document.hidden || vd.error || vd.readyState<2) return;
+  const moved = vd.currentTime!==VW.t; VW.t=vd.currentTime;
+  VW.still = moved ? 0 : VW.still+1;
+  if(vd.paused || VW.still>=2){
+    const q=vd.play();
+    if(q && q.catch) q.catch(()=>{ if(now-VW.asked>6000){ VW.asked=now; toast('Tap the picture to start the video'); } });
+  }
 }
 
 /* ---------------------------------------------------------------------
