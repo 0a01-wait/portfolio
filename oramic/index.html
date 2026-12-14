@@ -1,0 +1,2122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oramic Web</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet instrument at night — telemetry, not decoration.
+   IDEA: an Oramics film strip read by a moving scan line; the picture is the score.
+   PICTURE: the source image fills the stage, its colour segments outlined, a scan line sweeping, sparks where notes fire.
+   COLOUR and TYPE: near-black glass panels, ivory ink, one vermilion accent; the picture's own colours are the voice colours. Plex Sans Condensed labels, Plex Mono readouts.
+   LAYOUT: controls left, stage centre, voices right; G cycles controls → HUD → picture only; phones stack stage over panels. */
+:root{color-scheme:dark;--bg:#05070a;--panel:rgba(11,14,18,.9);--line:rgba(214,226,232,.13);--line2:rgba(214,226,232,.28);
+  --ink:#e4e7e3;--dim:#8a9599;--acc:#ff5a36;--mono:'IBM Plex Mono',ui-monospace,Menlo,monospace;
+  --sans:'IBM Plex Sans Condensed','Arial Narrow',system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.4 var(--sans);overflow:hidden}
+button,select,input,textarea{font:inherit;color:inherit}
+#app{display:grid;grid-template-columns:292px minmax(0,1fr) 330px;grid-template-rows:50px minmax(0,1fr);height:100vh;height:100dvh}
+#top{grid-column:1/-1;display:flex;align-items:center;gap:18px;padding:0 14px;border-bottom:1px solid var(--line);background:#080b0e;white-space:nowrap;overflow-x:auto}
+.mark{font-weight:600;font-size:19px;letter-spacing:.01em}
+.mark small{font-weight:400;color:var(--dim);font-size:13px;margin-left:6px}
+.ro{display:flex;flex-direction:column;line-height:1.1}
+.ro b{font:500 15px var(--mono);font-variant-numeric:tabular-nums}
+.ro span{font-size:13px;color:var(--dim)}
+.sp{flex:1}
+.btn{background:#121820;border:1px solid var(--line2);border-radius:3px;padding:6px 12px;min-height:34px;cursor:pointer}
+.btn:hover{border-color:var(--ink)}
+.btn:focus-visible,.tog:focus-visible,select:focus-visible,input:focus-visible,.ph:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.btn.play{background:var(--acc);border-color:var(--acc);color:#140804;font-weight:600;min-width:84px}
+.btn.play[aria-pressed=true]{background:#121820;color:var(--acc)}
+aside{overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:10px;background:#07090c}
+#left{border-right:1px solid var(--line)}#right{border-left:1px solid var(--line)}
+.panel{background:var(--panel);border:1px solid var(--line);position:relative}
+.panel::before{content:"";position:absolute;left:-1px;top:-1px;width:12px;height:12px;border-left:1px solid var(--acc);border-top:1px solid var(--acc);pointer-events:none}
+.ph{display:flex;width:100%;justify-content:space-between;align-items:center;background:none;border:0;padding:9px 11px;cursor:pointer;font-weight:600;font-size:14px;text-align:left}
+.ph::after{content:"–";color:var(--dim);font:400 14px var(--mono)}
+.ph[aria-expanded=false]::after{content:"+"}
+.ph[aria-expanded=false]+.pb{display:none}
+.pb{padding:2px 11px 11px;display:flex;flex-direction:column;gap:7px}
+.ctl{display:grid;grid-template-columns:86px minmax(0,1fr) auto;align-items:center;gap:8px;font-size:13px}
+.ctl .cl{color:var(--dim)}
+.ctl output{font:13px var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);text-align:right;min-width:44px;white-space:nowrap}
+.ctl select{grid-column:2/4}
+select{background:#0e1318;border:1px solid var(--line2);border-radius:3px;padding:4px 6px;min-height:30px;width:100%}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:22px;background:transparent;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--line2)}
+input[type=range]::-moz-range-track{height:2px;background:var(--line2)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:16px;margin-top:-7px;background:var(--ink);border-radius:1px}
+input[type=range]::-moz-range-thumb{width:10px;height:16px;background:var(--ink);border:0;border-radius:1px}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.tog{background:#0e1318;border:1px solid var(--line2);border-radius:3px;padding:5px 10px;min-height:30px;cursor:pointer;font-size:13px}
+.tog[aria-pressed=true]{border-color:var(--ink);background:#e4e7e3;color:#05070a}
+.note{font-size:13px;color:var(--dim);margin:0}
+.voice{border-top:1px solid var(--line);padding-top:9px;display:flex;flex-direction:column;gap:6px}
+.voice:first-child{border-top:0;padding-top:0}
+.vh{display:flex;align-items:center;gap:8px}
+.sw{width:22px;height:22px;border-radius:2px;border:1px solid var(--line2);flex:none;box-shadow:0 0 12px var(--glow,transparent)}
+.vn{font-weight:600}
+.vrole{font:13px var(--mono);color:var(--dim);flex:1}
+.voice.off .ctl,.voice.off .vrow{opacity:.45}
+.vrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.vrow select{font-size:13px}
+#stage{position:relative;background:#000;overflow:hidden}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hud{position:absolute;font:13px/1.35 var(--mono);color:var(--ink);text-shadow:0 0 6px #000,0 0 2px #000;pointer-events:none;display:none;font-variant-numeric:tabular-nums}
+.hud b{font-weight:500;font-size:15px}
+.hud span{color:var(--dim)}
+#hTL{left:14px;top:12px}#hTR{right:58px;top:12px;text-align:right}#hBL{left:14px;bottom:12px}#hBR{right:14px;bottom:12px;text-align:right}
+body.v1 .hud{display:block}
+#viewBtn{position:absolute;right:10px;top:10px;z-index:3;min-height:34px;min-width:38px;padding:4px 8px;background:rgba(10,13,16,.7);font:500 13px var(--mono)}
+#startOv{position:absolute;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(ellipse at center,rgba(5,7,10,.55),rgba(5,7,10,.9));text-align:center;padding:20px}
+#startOv h1{margin:0;font-size:clamp(32px,5vw,50px);line-height:1.05;font-weight:600}
+#startOv p{margin:0;max-width:34em;color:#b9c2c4;font-size:15px}
+#startOv .btn.play{font-size:17px;padding:10px 26px;min-height:46px}
+#dropHint{position:absolute;inset:12px;border:1px dashed var(--acc);display:none;align-items:center;justify-content:center;z-index:5;background:rgba(5,7,10,.6);font-size:18px}
+body.dragging #dropHint{display:flex}
+body.v1 #app,body.v2 #app{display:block}
+body.v1 #stage,body.v2 #stage{height:100vh;height:100dvh}
+body.v1 aside,body.v2 aside,body.v1 #top,body.v2 #top{display:none}
+textarea{width:100%;min-height:90px;background:#0e1318;border:1px solid var(--line2);border-radius:3px;font:12.5px/1.4 var(--mono);padding:6px;resize:vertical}
+input[type=text]{background:#0e1318;border:1px solid var(--line2);border-radius:3px;padding:4px 8px;min-height:30px;width:100%}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#e4e7e3;color:#05070a;padding:8px 14px;border-radius:3px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9}
+#toast.on{opacity:1}
+.meter{height:3px;background:var(--line);margin-top:3px;width:90px;display:inline-block;vertical-align:middle}
+.meter i{display:block;height:100%;background:var(--ink)}
+@media(pointer:coarse){select,input[type=text],textarea{font-size:16px}.tog,.btn,select{min-height:40px}}
+@media(max-width:820px){
+  body{overflow:auto}
+  #app{display:flex;flex-direction:column;height:auto}
+  #top{position:sticky;top:0;z-index:30;flex-wrap:nowrap;order:-2;min-height:50px}
+  #stage{order:-1}
+  #stage{position:sticky;top:50px;height:46vh;z-index:2}
+  aside{overflow:visible;border:0!important}
+  body.v1 #stage,body.v2 #stage{height:100vh;height:100dvh;top:0}
+  .ctl{grid-template-columns:92px minmax(0,1fr) auto}
+}
+/* octave stepper, pen swatches, staff */
+.vh-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+#fileBtn{display:inline-flex;align-items:center;margin:4px 0}
+.pal{display:grid;gap:5px;margin-top:8px;container-type:inline-size}
+.palrow{display:flex;gap:6px;align-items:center}
+.palrow>button[data-pal]{flex:1 1 auto;min-width:0}
+.palrow>.palsolo{flex:none;min-height:36px;padding:4px 9px;font-size:12px}
+.pal button[data-pal]{display:grid;grid-template-columns:20px 58px minmax(0,1fr) auto 38px;align-items:center;gap:6px;font:12px/1.3 var(--mono);color:var(--dim);background:transparent;border:1px solid transparent;border-radius:3px;padding:5px 6px;min-height:36px;text-align:left;cursor:pointer;width:100%}
+.pal button[data-pal]:hover{border-color:var(--line2)}
+.pal button:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.pal i{width:20px;height:20px;border-radius:2px;border:1px solid var(--line2)}
+.pal b{color:var(--ink);font-weight:500}
+.pal em{font-style:normal;text-align:right;color:var(--ink)}
+.pal button[data-pal][aria-pressed=false]{opacity:.45}
+.pal button[data-pal][aria-pressed=false] i{background:transparent!important}
+.pal button[data-pal].muted{opacity:.45}
+@container (max-width:310px){.pal button[data-pal]{grid-template-columns:20px 58px minmax(0,1fr) 46px}.pal .hx{display:none}.pal .pc{text-align:right}}
+#top>*{flex:none}#top>.sp{flex:1}
+.oct{display:flex;align-items:center;gap:6px}
+.btn.sm{min-height:30px;min-width:30px;padding:2px 8px;font:500 15px var(--mono)}
+.pens{display:flex;gap:6px;flex-wrap:wrap}
+.pen{width:34px;height:34px;border-radius:3px;border:1px solid var(--line2);cursor:pointer;padding:0}
+.pen[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:2px}
+.vh .tog{padding:4px 8px}
+body.penmode #view{cursor:crosshair;touch-action:none}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body class="v0">
+<div id="app">
+  <header id="top">
+    <div class="mark">Oramic<small>web</small></div>
+    <button class="btn play" id="playBtn" type="button" aria-pressed="false">Play</button>
+    <div class="ro"><b id="rBar">1.1</b><span>bar.beat</span></div>
+    <div class="ro"><b id="rBpm">96</b><span>bpm</span></div>
+    <div class="oct"><button class="btn sm" id="octDn" type="button" title="Octave down (,)" aria-label="Octave down">−</button><div class="ro"><b id="rOct">0</b><span>octave</span></div><button class="btn sm" id="octUp" type="button" title="Octave up (.)" aria-label="Octave up">+</button></div>
+    <div class="ro"><b id="rKey">—</b><span id="rKeySrc">key</span></div>
+    <div class="ro"><b id="rStyle">free</b><span>style</span></div>
+    <div class="ro"><b id="rNotes">0</b><span>notes</span></div>
+    <div class="sp"></div>
+    <div class="ro"><b id="rFps">0</b><span>fps</span></div>
+  </header>
+
+  <aside id="left">
+    <section class="panel"><button class="ph" aria-expanded="true">Source</button><div class="pb">
+      <label class="ctl"><span class="cl">Picture</span><select id="srcSel">
+        <option value="demo:fields">Demo — colour fields</option>
+        <option value="demo:orbits">Demo — orbits</option>
+        <option value="demo:grid">Demo — night grid</option>
+        <option value="paper">Paper — draw your own score</option>
+        <option value="file">Your image or video…</option>
+      </select></label>
+      <input type="file" id="fileIn" accept="image/*,video/*" class="vh-file">
+      <label for="fileIn" class="btn" id="fileBtn" role="button" tabindex="0">Choose image or video…</label>
+      <p class="note" id="srcNote">Drop an image or video on the picture, or pick one above.</p>
+      <div class="row"><button class="tog" type="button" data-path="view.overlays" aria-pressed="true">Overlays</button><button class="tog" type="button" data-path="view.staff" aria-pressed="false">Staff</button><button class="btn" type="button" id="repick">Re-pick colours</button></div>
+      <label class="ctl"><span class="cl">Detail</span><input type="range" data-path="view.detail" min="0" max="1" step="0.01" aria-describedby="detailNote"><output data-out="view.detail" data-fmt="pct"></output></label>
+      <p class="note" id="detailNote">How small a shape can still sound. Low: only big shapes play. High: small shapes and specks play too, busier.</p>
+      <div class="pal" id="palList" role="group" aria-label="The picture's colours, one per voice: tap one to turn its voice on or off, or Solo to hear it alone"></div>
+      <div class="row" style="margin-top:10px"><button class="btn" type="button" id="resetAll">Reset all</button><button class="btn" type="button" id="resetUndo" hidden>Undo reset</button></div>
+      <p class="note">Puts every setting back to its default: voices, clock, harmony, style, feel, mix, octave, staff and pen, and clears the drawing. The picture stays; your saved presets are kept.</p>
+    </div></section>
+
+    <section class="panel"><button class="ph" aria-expanded="true">Pen</button><div class="pb" id="penPb"></div></section>
+    <section class="panel"><button class="ph" aria-expanded="false">Staff</button><div class="pb" id="staffPb"></div></section>
+
+    <section class="panel"><button class="ph" aria-expanded="true">Clock &amp; harmony</button><div class="pb" id="clockPb"></div></section>
+    <section class="panel"><button class="ph" aria-expanded="true">Style</button><div class="pb" id="stylePb"></div></section>
+    <section class="panel"><button class="ph" aria-expanded="false">Mix</button><div class="pb" id="mixPb"></div></section>
+
+    <section class="panel"><button class="ph" aria-expanded="true">Presets</button><div class="pb">
+      <label class="ctl"><span class="cl">Preset</span><select id="presetSel"></select></label>
+      <div class="row"><button class="btn" type="button" id="pLoad">Load</button><button class="btn" type="button" id="pDel">Delete</button></div>
+      <div class="row" style="flex-wrap:nowrap"><input type="text" id="pName" placeholder="New preset name" aria-label="New preset name"><button class="btn" type="button" id="pSave">Save</button></div>
+      <div class="row"><button class="btn" type="button" id="pSaveSrc">Save as source name</button></div>
+      <p class="note" id="pSrcNote">A preset named after the picture loads by itself when that picture is opened again.</p>
+      <div class="row"><button class="btn" type="button" id="sSave">Save state</button><button class="btn" type="button" id="sLoad">Load last state</button></div>
+      <p class="note">State also saves itself every 30 seconds in this browser.</p>
+      <div class="row"><button class="btn" type="button" id="pExport">Export</button><button class="btn" type="button" id="pCopy">Copy</button><button class="btn" type="button" id="pImport">Import pasted</button></div>
+      <textarea id="pText" aria-label="Preset JSON" placeholder="Export puts the current settings here as JSON; paste JSON here and press Import."></textarea>
+    </div></section>
+  </aside>
+
+  <section id="stage" aria-label="Picture and scan line">
+    <canvas id="view"></canvas>
+    <div class="hud" id="hTL"></div><div class="hud" id="hTR"></div><div class="hud" id="hBL"></div><div class="hud" id="hBR"></div>
+    <button class="btn" id="viewBtn" type="button" title="Cycle views (G)">G</button>
+    <div id="startOv">
+      <h1>Oramic</h1>
+      <p>The picture is the score. A scan line reads its colours; each colour is a voice, height is pitch, size is loudness, outlines brighten the tone.</p>
+      <button class="btn play" id="startBtn" type="button">Start sound</button>
+      <p style="font-size:13px">Space play/stop · G views · O overlays · K staff · , . octave · 1–5 voices · drop a file to play it</p>
+    </div>
+    <div id="dropHint">Drop an image or video</div>
+  </section>
+
+  <aside id="right">
+    <section class="panel"><button class="ph" aria-expanded="true">Voices</button><div class="pb" id="voicesPb"></div></section>
+  </aside>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+{
+/* =====================================================================
+   TUNING — look- and performance-critical knobs
+   ===================================================================== */
+const TUNING = {
+  ANALYSIS_W: 128,       // analysis width in px (height follows the picture's aspect); 64–192. Higher = finer segments, more CPU
+  ANALYSIS_MAX_H: 128,   // cap on analysis height for tall pictures; 64–192
+  OVERLAY_W: 640,        // resolution of the drawn segment outlines (display only); 320–1280. Higher = finer lines, more CPU
+  DEMO_W: 1280,          // demo picture canvas width (height = 2/3 of it); 640–1920
+  K_COLORS: 5,           // picture colours (one per voice). The GUI has five voices, keep at 5
+  KMEANS_ITERS: 5,       // k-means passes per palette update; 3–10 (more = steadier colours, more CPU)
+  KMEANS_STRIDE: 3,      // sample every Nth pixel for k-means; 1–6
+  PALETTE_EVERY: 12,     // analysis frames between palette updates; 4–60 (lower = colours follow motion faster)
+  MIN_COLOR_AREA: 0.015, // a colour covering less than this share of the frame counts as missing; 0.005–0.05
+  MIN_RUN: 0.05,         // shortest vertical segment (share of height) that sounds at Detail 50%; 0.02–0.2
+  DETAIL_SPAN: 4,        // Detail range: at 0% the shortest sounding segment is MIN_RUN×this, at 100% MIN_RUN÷this; 2–8
+  PAPER_MIN_RUN: 0.004,  // the same on paper at Detail 50%, where a pen line is thin: any line one analysis row tall plays; 0.002–0.05
+  PAPER_MIN_AREA: 0.0015,// on paper, a voice counts as present from this share of the frame (a single thin line); 0.0005–0.02
+  BIG_COLOR_AREA: 0.08,  // share a colour needs to count as "distinct" for canon follower count; 0.03–0.2
+  TICKS_PER_BAR: 48,     // scheduler grid: 48 = 16ths (3 ticks) and 8th-triplets (4 ticks). Leave at 48
+  SCHEDULE_AHEAD_TOUCH: 0.3, // the same on phones and tablets, whose timers wake late; 0.15–0.5
+  LATE_DROP: 0.02,       // a note this late (s) is dropped instead of played late, keeping the beat steady; 0.005–0.1
+  SCHEDULE_AHEAD: 0.12,  // seconds of audio scheduled ahead; 0.08–0.3 (higher = safer on slow phones, visuals lag more)
+  LOOKAHEAD_MS: 25,      // scheduler wake-up interval in ms; 15–50
+  MAX_NOTE_NODES: 40,    // cap on simultaneously sounding synth notes (CPU guard); 16–96
+  LEGATO: 0.85,          // note length as a share of its slot; 0.3–1.0
+  HOLD_GAP: 0.97,        // Hold: a held note sounds this share of its shape's length, leaving a hair of space before the next; 0.9–1.0
+  STOP_RELEASE: 0.12,    // on Stop, notes still sustaining (long held ones) fade out with this time constant (s); 0.03–0.5
+  GLIDE: 0.06,           // drawn-mode pitch glide time constant (s); 0.01–0.3
+  REVERB_SECONDS: 2.6,   // generated reverb tail; 1–5
+  SPARK_LIFE: 0.9,       // seconds a note spark stays on screen; 0.3–2
+  ANALYSIS_FPS: 30,      // analysis rate cap; 15–60
+  ANALYSIS_FPS_TOUCH: 20,// the same on phones and tablets, leaving the timer room to keep time; 10–30
+  AUTOSAVE_MS: 30000,    // automatic session save interval
+  NOTES_SMOOTH: 0.6,     // time constant (s) smoothing the top-bar notes count; 0.2–2
+  OCTAVE_MAX: 3,         // octave shift reach, up and down; 1–4
+  HUE_GREY_SAT: 0.15,    // hue width: a voice colour below this saturation counts as grey/black/white, so its width becomes a lightness window; 0.08–0.3
+  STAFF_HEIGHT: 0.3,     // note staff band height, share of the picture's height; 0.15–0.5
+  STAFF_MIN_SPACE: 6,    // smallest staff space (gap between lines) in CSS px; 4–10
+  STAFF_ALPHA: 0.62,     // darkness of the band behind the staff; 0–1
+  STAFF_SECONDS: 4,      // staff history with the clock stopped (s); 1–16
+  STAFF_LEDGERS: 3,      // ledger lines before a note is drawn an octave nearer (8va/8vb); 2–5
+  STAFF_AUTO_LEDGERS: 2, // auto clef: a single staff while everything fits with this many ledger lines; 0–4
+  PAPER_W: 1280,         // paper width in px (height follows the last picture's aspect); 640–1920
+  PEN_STEP: 0.003,       // a new stroke point once the pen moves this far (picture widths); 0.001–0.01
+  ERASE_R: 0.025,        // eraser reach (picture widths); 0.005–0.1
+  GROUND_TOL: 0.035,     // paper: pixels this close to the ground (squared RGB distance) belong to no voice; 0.01–0.1
+  COMPOSE_MAX_W: 1280,   // the drawn-on picture is composed at most this wide; 640–1920
+  HUD_INSET_TOP: 64,     // HUD view: room kept above the picture for the top readouts (CSS px); 40–120
+  HUD_INSET_BOTTOM: 72,  // HUD view: room kept below it for the bottom readouts and meters (CSS px); 40–120
+  HUD_INSET_SIDE: 16,    // HUD view: margin each side (CSS px); 0–80
+};
+// Five pen colours for paper, one per voice (darkest first, like the picture's colours).
+const PEN_COLORS = ['#2c58d6','#d8362a','#b84bc8','#22a85a','#f0b21b'];
+// Ground colours for paper; "auto" picks one from the last picture's brightness.
+const GROUNDS = {black:'#050505', white:'#f7f7f4', warm:'#ece2cc'};
+
+/* ---------------------------------------------------------------------
+   Musical tables
+   --------------------------------------------------------------------- */
+const NOTE_NAMES = ['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+const SCALES = {
+  'major':[0,2,4,5,7,9,11], 'dorian':[0,2,3,5,7,9,10], 'phrygian':[0,1,3,5,7,8,10],
+  'lydian':[0,2,4,6,7,9,11], 'mixolydian':[0,2,4,5,7,9,10], 'minor':[0,2,3,5,7,8,10],
+  'locrian':[0,1,3,5,6,8,10], 'harmonic minor':[0,2,3,5,7,8,11],
+  'major pentatonic':[0,2,4,7,9], 'minor pentatonic':[0,3,5,7,10],
+  'whole tone':[0,2,4,6,8,10], 'chromatic':[0,1,2,3,4,5,6,7,8,9,10,11]
+};
+// Affect: hue of the frame's dominant colour → key and mode. Roots chosen to share notes (mostly C-major family).
+const AFFECT = [
+  {h:0,   name:'red',     root:4, scale:'phrygian'},
+  {h:30,  name:'orange',  root:7, scale:'mixolydian'},
+  {h:58,  name:'yellow',  root:5, scale:'lydian'},
+  {h:120, name:'green',   root:0, scale:'major'},
+  {h:185, name:'cyan',    root:2, scale:'dorian'},
+  {h:225, name:'blue',    root:9, scale:'minor'},
+  {h:275, name:'violet',  root:9, scale:'harmonic minor'},
+  {h:320, name:'magenta', root:2, scale:'major pentatonic'}
+];
+const AFFECT_NEUTRAL = {name:'grey', root:9, scale:'minor pentatonic'};
+const TIMBRES = ['sine','pluck','bell','pad','lead','bass'];
+const RATES = {'1/16':1,'1/8':2,'1/4':4,'1/2':8,'1 bar':16};
+
+/* ---------------------------------------------------------------------
+   defaultState — the full settings object (everything a preset holds)
+   --------------------------------------------------------------------- */
+function defaultState(){
+  return {
+    clock:{bpm:96, swing:0.12, humanize:0.2, barsPerSweep:2},
+    harmony:{affect:true, root:9, scale:'dorian', drawnInKey:true},
+    style:{kind:'none', canonDelay:4, canonInterval:4, glassMaxHold:4},
+    feel:{on:true},
+    mix:{master:0.8, reverb:0.3},
+    view:{overlays:true, staff:false, detail:0.5},
+    octave:0,
+    staff:{clef:'auto', bars:2},
+    pen:{onPicture:false, voice:0, tool:'pen', width:0.02, bright:1, snapNotes:true, snapBeats:false, ground:'auto'},
+    paper:{strokes:[]},
+    voices:[
+      {on:true, mode:'notes', timbre:'bass',  low:33, high:52, rate:'1/4', level:0.85, poly:1, followOct:true, hueWidth:180, solo:false, len:1, hold:false},
+      {on:true, mode:'notes', timbre:'pad',   low:48, high:69, rate:'1/2', level:0.6,  poly:2, followOct:true, hueWidth:180, solo:false, len:1, hold:true},
+      {on:true, mode:'notes', timbre:'pluck', low:55, high:79, rate:'1/8', level:0.75, poly:2, followOct:true, hueWidth:180, solo:false, len:1, hold:false},
+      {on:true, mode:'notes', timbre:'bell',  low:64, high:88, rate:'1/8', level:0.6,  poly:2, followOct:true, hueWidth:180, solo:false, len:1, hold:false},
+      {on:true, mode:'notes', timbre:'lead',  low:60, high:84, rate:'1/16',level:0.45, poly:1, followOct:true, hueWidth:180, solo:false, len:1, hold:false}
+    ]
+  };
+}
+
+// Built-in presets: partial settings merged over defaultState()
+const BUILTIN = {
+  'Picture plays': {},
+  'Oramics drawn': {clock:{bpm:84, barsPerSweep:4}, harmony:{affect:false, root:9, scale:'minor pentatonic', drawnInKey:false},
+    mix:{reverb:0.42},
+    voices:[{mode:'drawn', timbre:'bass'},{mode:'drawn', timbre:'pad'},{mode:'drawn', timbre:'sine'},{mode:'notes', timbre:'bell', rate:'1/4'},{mode:'drawn', timbre:'lead', level:0.3}]},
+  'Canon': {clock:{bpm:100, barsPerSweep:8}, style:{kind:'canon', canonDelay:4, canonInterval:4},
+    voices:[{timbre:'pluck', low:52, high:76, rate:'1/8', poly:1},{timbre:'bell', rate:'1/8', poly:1},{timbre:'pluck', rate:'1/8', poly:1},{timbre:'sine', rate:'1/8', poly:1},{timbre:'lead', rate:'1/8', poly:1}]},
+  'Glass': {clock:{bpm:112, barsPerSweep:8, swing:0}, style:{kind:'glass', glassMaxHold:4},
+    voices:[{timbre:'bass', rate:'1/2'},{timbre:'pluck', low:57, high:76},{timbre:'pluck', low:62, high:84},{timbre:'bell', level:0.45},{timbre:'pad', low:48, high:67, level:0.4}]},
+  'Night bells': {clock:{bpm:72, swing:0.2}, mix:{reverb:0.55},
+    voices:[{timbre:'bass', rate:'1/2'},{timbre:'pad', rate:'1 bar'},{timbre:'bell', rate:'1/4'},{timbre:'bell', rate:'1/8', low:72, high:96},{on:false}]}
+};
+
+let state = defaultState();
+
+/* ---------------------------------------------------------------------
+   Small helpers: clamp, MIDI ↔ Hz, note names, seeded random, hashing
+   --------------------------------------------------------------------- */
+const clamp = (v,a,b)=> v<a?a:v>b?b:v;
+const mtof = m => 440*Math.pow(2,(m-69)/12);
+const mname = m => NOTE_NAMES[((m%12)+12)%12] + (Math.floor(m/12)-1);
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+const hash01 = n => { let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b); x ^= x>>>13; x = Math.imul(x, 0xc2b2ae35); x ^= x>>>16; return (x>>>0)/4294967296; };
+const $ = id => document.getElementById(id);
+
+/* ---------------------------------------------------------------------
+   rgb2hsv — r,g,b in 0..1 → [hue deg, saturation, value]
+   --------------------------------------------------------------------- */
+function rgb2hsv(r,g,b){
+  const mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn; let h=0;
+  if(d>1e-6){ if(mx===r) h=((g-b)/d)%6; else if(mx===g) h=(b-r)/d+2; else h=(r-g)/d+4; h*=60; if(h<0) h+=360; }
+  return [h, mx>0?d/mx:0, mx];
+}
+
+/* =====================================================================
+   ANALYSER
+   Each analysis frame: draws the source small, finds five picture colours
+   (warm-started k-means so each colour keeps its voice), labels every pixel,
+   runs a Sobel edge pass (outlines), and measures per-colour area, saturation,
+   centre x and edge density plus whole-frame feel (warmth, brightness,
+   colourfulness) and motion.
+   ===================================================================== */
+const K = TUNING.K_COLORS;
+/* minArea — the share of the frame a colour needs to count as present: far less on paper, where one thin pen line is a whole part */
+const minArea = () => SRC.kind==='paper' ? TUNING.PAPER_MIN_AREA : TUNING.MIN_COLOR_AREA;
+const NONE = 255;   // label of a paper pixel that belongs to no voice (the ground)
+const A = {
+  cv:document.createElement('canvas'), ctx:null, w:0, h:0, r:null, g:null, b:null, lum:null, prevLum:null,
+  edge:null, lab:null, centers:new Float32Array(K*3), area:new Float32Array(K), sat:new Float32Array(K),
+  hue:new Float32Array(K), val:new Float32Array(K), meanX:new Float32Array(K), edgeK:new Float32Array(K), disp:[], frame:0, fresh:true,
+  ready:false, motion:0, edgeMean:0, feel:{warm:0, bright:0.5, colorful:0.3},
+  ov:document.createElement('canvas'), ovCtx:null, ovImg:null, ovSrc:document.createElement('canvas'), ovSrcCtx:null
+};
+A.ovSrcCtx = A.ovSrc.getContext('2d', {willReadFrequently:true});
+A.ctx = A.cv.getContext('2d', {willReadFrequently:true});
+A.ovCtx = A.ov.getContext('2d');
+
+/* ---------------------------------------------------------------------
+   analyseResize — sets the analysis size from the source aspect and
+   (re)allocates all per-pixel buffers
+   --------------------------------------------------------------------- */
+function analyseResize(sw, sh){
+  const w = TUNING.ANALYSIS_W, h = clamp(Math.round(w*sh/sw), 16, TUNING.ANALYSIS_MAX_H);
+  if(w===A.w && h===A.h) return;
+  A.w=w; A.h=h; A.cv.width=w; A.cv.height=h;
+  const ow=TUNING.OVERLAY_W, oh=Math.round(ow*h/w);
+  A.ov.width=ow; A.ov.height=oh; A.ovSrc.width=ow; A.ovSrc.height=oh;
+  const n=w*h;
+  A.r=new Float32Array(n); A.g=new Float32Array(n); A.b=new Float32Array(n);
+  A.lum=new Float32Array(n); A.prevLum=new Float32Array(n); A.edge=new Float32Array(n); A.lab=new Uint8Array(n);
+  A.ovImg=A.ovCtx.createImageData(ow,oh); A.fresh=true;
+}
+
+/* ---------------------------------------------------------------------
+   kmeansInit — k-means++ seeding (seeded random, so the same picture
+   always gives the same colours), used on a fresh pick
+   --------------------------------------------------------------------- */
+function kmeansInit(samples){
+  const rnd = mulberry32(1234), c = A.centers, n = samples.length;
+  let i0 = samples[Math.floor(rnd()*n)];
+  c[0]=A.r[i0]; c[1]=A.g[i0]; c[2]=A.b[i0];
+  const d2 = new Float32Array(n).fill(1e9);
+  for(let k=1;k<K;k++){
+    let sum=0;
+    for(let s=0;s<n;s++){ const p=samples[s]; const dr=A.r[p]-c[(k-1)*3], dg=A.g[p]-c[(k-1)*3+1], db=A.b[p]-c[(k-1)*3+2];
+      const d=dr*dr+dg*dg+db*db; if(d<d2[s]) d2[s]=d; sum+=d2[s]; }
+    let t=rnd()*sum, pick=samples[n-1];
+    for(let s=0;s<n;s++){ t-=d2[s]; if(t<=0){ pick=samples[s]; break; } }
+    c[k*3]=A.r[pick]; c[k*3+1]=A.g[pick]; c[k*3+2]=A.b[pick];
+  }
+}
+
+/* ---------------------------------------------------------------------
+   kmeansRefine — Lloyd iterations over a pixel subsample, warm-started
+   from the current centres; an empty cluster is reseeded at the sample
+   farthest from its centre
+   --------------------------------------------------------------------- */
+function kmeansRefine(samples){
+  const c=A.centers, sums=new Float32Array(K*4);
+  for(let it=0; it<TUNING.KMEANS_ITERS; it++){
+    sums.fill(0); let far=-1, farD=-1;
+    for(const p of samples){
+      const r=A.r[p], g=A.g[p], b=A.b[p]; let best=0, bd=1e9;
+      for(let k=0;k<K;k++){ const dr=r-c[k*3], dg=g-c[k*3+1], db=b-c[k*3+2]; const d=dr*dr+dg*dg+db*db; if(d<bd){bd=d;best=k;} }
+      sums[best*4]+=r; sums[best*4+1]+=g; sums[best*4+2]+=b; sums[best*4+3]++;
+      if(bd>farD){farD=bd; far=p;}
+    }
+    for(let k=0;k<K;k++){
+      const cnt=sums[k*4+3];
+      if(cnt>0){ c[k*3]=sums[k*4]/cnt; c[k*3+1]=sums[k*4+1]/cnt; c[k*3+2]=sums[k*4+2]/cnt; }
+      else if(far>=0){ c[k*3]=A.r[far]; c[k*3+1]=A.g[far]; c[k*3+2]=A.b[far]; }
+    }
+  }
+}
+
+/* ---------------------------------------------------------------------
+   sortCentersByLuminance — after a fresh pick, darkest colour → voice 1
+   (bass) … lightest → voice 5, so register follows lightness
+   --------------------------------------------------------------------- */
+function sortCentersByLuminance(){
+  const c=A.centers, arr=[];
+  for(let k=0;k<K;k++) arr.push([c[k*3],c[k*3+1],c[k*3+2]]);
+  arr.sort((a,b)=>(0.299*a[0]+0.587*a[1]+0.114*a[2])-(0.299*b[0]+0.587*b[1]+0.114*b[2]));
+  arr.forEach((v,k)=>{ c[k*3]=v[0]; c[k*3+1]=v[1]; c[k*3+2]=v[2]; });
+}
+
+/* ---------------------------------------------------------------------
+   displayColor — a picture colour lifted toward white until it reads on
+   black (for swatches, outlines and sparks); returns a CSS rgb string
+   --------------------------------------------------------------------- */
+function displayColor(r,g,b){
+  let l=0.299*r+0.587*g+0.114*b, t=0;
+  if(l<0.42) t=(0.42-l)/(1-l+1e-6);
+  const f=v=>Math.round((v+(1-v)*t)*255);
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+
+/* ---------------------------------------------------------------------
+   analyse — one full analysis pass on the current source element
+   --------------------------------------------------------------------- */
+function analyse(src, sw, sh){
+  if(!sw||!sh) return;
+  analyseResize(sw, sh);
+  const w=A.w, h=A.h, n=w*h;
+  A.ctx.drawImage(src, 0, 0, w, h);
+  let px; try{ px = A.ctx.getImageData(0,0,w,h).data; }catch(e){ return; }
+  let sumWarm=0, sumL=0, sumS=0, mot=0;
+  [A.prevLum, A.lum] = [A.lum, A.prevLum];
+  for(let i=0;i<n;i++){
+    const r=px[i*4]/255, g=px[i*4+1]/255, b=px[i*4+2]/255;
+    A.r[i]=r; A.g[i]=g; A.b[i]=b;
+    const l=0.299*r+0.587*g+0.114*b; A.lum[i]=l;
+    mot+=Math.abs(l-A.prevLum[i]); sumWarm+=r-b; sumL+=l;
+    const mx=Math.max(r,g,b), mn=Math.min(r,g,b); sumS+= mx>0?(mx-mn)/mx:0;
+  }
+  A.motion = A.ready ? A.motion*0.8 + 0.2*clamp(mot/n*6,0,1) : 0;
+  A.feel.warm = sumWarm/n; A.feel.bright = sumL/n; A.feel.colorful = sumS/n;
+
+  // Sobel edges on luminance → outline strength 0..1
+  let eSum=0;
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    const xm=x>0?x-1:0, xp=x<w-1?x+1:x, ym=y>0?y-1:0, yp=y<h-1?y+1:y, L=A.lum;
+    const gx = -L[ym*w+xm]-2*L[y*w+xm]-L[yp*w+xm] + L[ym*w+xp]+2*L[y*w+xp]+L[yp*w+xp];
+    const gy = -L[ym*w+xm]-2*L[ym*w+x]-L[ym*w+xp] + L[yp*w+xm]+2*L[yp*w+x]+L[yp*w+xp];
+    const e = clamp((Math.abs(gx)+Math.abs(gy))*0.5,0,1); A.edge[y*w+x]=e; eSum+=e;
+  }
+  A.edgeMean = eSum/n;
+
+  // palette (paper: fixed, the five pen colours)
+  if(SRC.kind==='paper'){
+    if(A.fresh || A.frame % TUNING.PALETTE_EVERY === 0){
+      PEN_COLORS.forEach((hx,k)=>{ const c=hexRgb(hx); A.centers[k*3]=c[0]; A.centers[k*3+1]=c[1]; A.centers[k*3+2]=c[2]; });
+      A.fresh=false;
+      for(let k=0;k<K;k++){ const c=A.centers; A.disp[k]=displayColor(c[k*3],c[k*3+1],c[k*3+2]); const hv=rgb2hsv(c[k*3],c[k*3+1],c[k*3+2]); A.hue[k]=hv[0]; A.sat[k]=hv[1]; A.val[k]=hv[2]; }
+      updateSwatches(); updatePens();
+    }
+  } else if(A.fresh || A.frame % TUNING.PALETTE_EVERY === 0){
+    const samples=[]; for(let i=0;i<n;i+=TUNING.KMEANS_STRIDE) samples.push(i);
+    if(A.fresh) kmeansInit(samples);
+    kmeansRefine(samples);
+    if(A.fresh){ sortCentersByLuminance(); A.fresh=false; }
+    for(let k=0;k<K;k++){ const c=A.centers; A.disp[k]=displayColor(c[k*3],c[k*3+1],c[k*3+2]); const hv=rgb2hsv(c[k*3],c[k*3+1],c[k*3+2]); A.hue[k]=hv[0]; A.sat[k]=hv[1]; A.val[k]=hv[2]; }
+    updateSwatches();
+  }
+
+  // label every pixel and gather per-colour stats
+  const cnt=new Float32Array(K), sx=new Float32Array(K), se=new Float32Array(K), c=A.centers;
+  const gr=groundRgb(), tol=TUNING.GROUND_TOL, hw=hueWidths();
+  for(let i=0;i<n;i++){
+    const r=A.r[i], g=A.g[i], b=A.b[i]; let best=0, bd=1e9;
+    let dg0=1e9; if(gr){ const dr=r-gr[0], dg=g-gr[1], db=b-gr[2]; dg0=dr*dr+dg*dg+db*db; if(dg0<tol){ A.lab[i]=NONE; continue; } }
+    for(let k=0;k<K;k++){ const dr=r-c[k*3], dg=g-c[k*3+1], db=b-c[k*3+2]; const d=dr*dr+dg*dg+db*db; if(d<bd){bd=d;best=k;} }
+    if(dg0<bd){ A.lab[i]=NONE; continue; }   // paper: nearer the ground than any pen (a stroke's soft edge)
+    if(hw[best]<180 && !hueFits(best,r,g,b,hw[best])){ A.lab[i]=NONE; continue; }   // outside the voice's hue width
+    A.lab[i]=best; cnt[best]++; sx[best]+=(i%w)/w; se[best]+=A.edge[i];
+  }
+  for(let k=0;k<K;k++){ A.area[k]=cnt[k]/n; A.meanX[k]= cnt[k]?sx[k]/cnt[k]:0.5; A.edgeK[k]= cnt[k]?se[k]/cnt[k]:0; }
+  if(state.view.overlays && viewIdx!==2) buildOverlay(src);
+  A.frame++; A.ready=true;
+}
+
+/* ---------------------------------------------------------------------
+   hueWidths — each voice's hue width in degrees (180 = no limit, the
+   plain nearest-colour rule)
+   --------------------------------------------------------------------- */
+const hueWidths = () => state.voices.map(v => v.hueWidth ?? 180);
+
+/* ---------------------------------------------------------------------
+   hueFits — the hue-width test for a pixel already nearest to voice k's
+   colour. Coloured voice: the pixel's hue must lie within ±width degrees
+   of the voice's hue, and the pixel must not be nearly grey. Grey, black
+   or white voice (hue means nothing there): the width becomes a
+   lightness window instead, narrowing toward the voice's own lightness.
+   Pixels that fail belong to no voice and play nothing
+   --------------------------------------------------------------------- */
+function hueFits(k, r, g, b, wdt){
+  const mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn, s=mx>0?d/mx:0, gs=TUNING.HUE_GREY_SAT;
+  if(A.sat[k]>=gs){
+    if(s<gs*0.5) return false;
+    let h=0; if(d>1e-6){ if(mx===r) h=((g-b)/d)%6; else if(mx===g) h=(b-r)/d+2; else h=(r-g)/d+4; h*=60; if(h<0) h+=360; }
+    let dh=Math.abs(h-A.hue[k]); dh=Math.min(dh,360-dh);
+    return dh<=wdt;
+  }
+  return s<gs+wdt/360 && Math.abs(mx-A.val[k]) <= wdt/180*0.5+0.02;
+}
+
+/* ---------------------------------------------------------------------
+   buildOverlay — traces segment outlines at OVERLAY_W resolution (much
+   finer than the analysis grid, so lines stay crisp when scaled to the
+   stage): re-samples the source, labels each pixel with the nearest
+   picture colour, and marks pixels whose label differs from the right
+   or lower neighbour, tinted with that voice's colour (muted voices
+   grey). Display only — the music still reads the analysis grid
+   --------------------------------------------------------------------- */
+const rgbCache=[];
+let ovLab=null;
+function buildOverlay(src){
+  const w=A.ov.width, h=A.ov.height, n=w*h, d=A.ovImg.data, c=A.centers;
+  A.ovSrcCtx.drawImage(src, 0, 0, w, h);
+  let px; try{ px=A.ovSrcCtx.getImageData(0,0,w,h).data; }catch(e){ return; }
+  if(!ovLab || ovLab.length!==n) ovLab=new Uint8Array(n);
+  const gr=groundRgb(), tol=TUNING.GROUND_TOL, hw=hueWidths();
+  for(let i=0;i<n;i++){
+    const r=px[i*4]/255, g=px[i*4+1]/255, b=px[i*4+2]/255; let best=0, bd=1e9;
+    let dg0=1e9; if(gr){ const dr=r-gr[0], dg=g-gr[1], db=b-gr[2]; dg0=dr*dr+dg*dg+db*db; if(dg0<tol){ ovLab[i]=NONE; continue; } }
+    for(let k=0;k<K;k++){ const dr=r-c[k*3], dg=g-c[k*3+1], db=b-c[k*3+2]; const dd=dr*dr+dg*dg+db*db; if(dd<bd){bd=dd;best=k;} }
+    ovLab[i]= dg0<bd ? NONE : (hw[best]<180 && !hueFits(best,r,g,b,hw[best])) ? NONE : best;
+  }
+  for(let k=0;k<K;k++){ const m=/rgb\((\d+),(\d+),(\d+)\)/.exec(A.disp[k]||'rgb(200,200,200)'); rgbCache[k]=[+m[1],+m[2],+m[3]]; }
+  const L=ovLab;
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++){
+    const i=y*w+x, o=i*4;
+    let k=L[i];
+    const edge = (x<w-1 && L[i+1]!==k) || (y<h-1 && L[i+w]!==k);
+    if(edge && k===NONE) k = (x<w-1 && L[i+1]!==NONE) ? L[i+1] : L[i+w];
+    if(k===NONE || k===undefined){ d[o+3]=0; continue; }
+    if(edge){ const on=state.voices[k].on && heard(k); const col=on?rgbCache[k]:[120,120,120]; d[o]=col[0]; d[o+1]=col[1]; d[o+2]=col[2]; d[o+3]=on?240:90; }
+    else d[o+3]=0;
+  }
+  A.ovCtx.putImageData(A.ovImg,0,0);
+}
+
+/* ---------------------------------------------------------------------
+   detailScale — the Detail control as a multiplier on the shortest
+   sounding segment: 50% → ×1 (the TUNING value), 0% → ×DETAIL_SPAN
+   (only big shapes), 100% → ÷DETAIL_SPAN (specks play). Exponential,
+   so each step of the slider feels the same
+   --------------------------------------------------------------------- */
+const detailScale = () => Math.pow(TUNING.DETAIL_SPAN, 1 - 2*clamp(state.view.detail ?? 0.5, 0, 1));
+
+/* ---------------------------------------------------------------------
+   readColumn — reads the vertical band under the scan line: for each
+   colour, the runs of rows where it holds the band (majority), each with
+   top/bottom, length (share of height), centre y and mean edge strength
+   --------------------------------------------------------------------- */
+function readColumn(x0, x1){
+  const w=A.w, h=A.h, xa=clamp(Math.floor(x0),0,w-1), xb=clamp(Math.max(xa+1,Math.ceil(x1)),1,w), nx=xb-xa;
+  const out=[]; for(let k=0;k<K;k++) out.push([]);
+  const minRun = (SRC.kind==='paper' ? TUNING.PAPER_MIN_RUN : TUNING.MIN_RUN) * detailScale();
+  const start=new Int16Array(K).fill(-1), eAcc=new Float32Array(K), counts=new Uint8Array(K);
+  for(let y=0;y<=h;y++){
+    counts.fill(0); let eRow=0;
+    if(y<h) for(let x=xa;x<xb;x++){ counts[A.lab[y*w+x]]++; eRow+=A.edge[y*w+x]; }
+    for(let k=0;k<K;k++){
+      const present = y<h && counts[k]*2>=nx;
+      if(present){ if(start[k]<0){ start[k]=y; eAcc[k]=0; } eAcc[k]+=eRow/nx; }
+      else if(start[k]>=0){
+        const y0=start[k], y1=y-1, len=(y1-y0+1)/h;
+        if(len>=minRun) out[k].push({y0, y1, len, cy:(y0+y1+1)/2/h, edge:eAcc[k]/(y1-y0+1)});
+        start[k]=-1;
+      }
+    }
+  }
+  for(const runs of out) runs.sort((a,b)=>b.len-a.len);
+  return out;
+}
+
+/* ---------------------------------------------------------------------
+   extentAhead — how many scan steps the colour k continues to the right
+   of the scan line at row cy (gives long notes to wide shapes)
+   --------------------------------------------------------------------- */
+function extentAhead(k, cy, xc, bandW, maxSteps){
+  const y=clamp(Math.floor(cy*A.h),0,A.h-1); let s=1;
+  while(s<maxSteps){ const x=Math.floor(xc+s*bandW); if(x>=A.w || A.lab[y*A.w+x]!==k) break; s++; }
+  return s;
+}
+
+/* =====================================================================
+   HARMONY — current key (from Affect or the manual setting), a sorted
+   table of every MIDI note in it, quantising and scale-degree moves
+   ===================================================================== */
+const H = { root:9, scale:'dorian', name:'', notes:[] };
+
+/* ---------------------------------------------------------------------
+   setKey — sets root + scale and rebuilds the in-key note table
+   --------------------------------------------------------------------- */
+function setKey(root, scale, name){
+  if(root===H.root && scale===H.scale && H.notes.length){ H.name=name||''; return; }
+  H.root=root; H.scale=scale; H.name=name||''; H.notes=[];
+  const sc=SCALES[scale]||SCALES.major;
+  for(let m=0;m<128;m++) if(sc.includes(((m-root)%12+12)%12)) H.notes.push(m);
+}
+
+/* ---------------------------------------------------------------------
+   nearestIdx / quantize / degreeShift / fold — in-key pitch helpers
+   --------------------------------------------------------------------- */
+function nearestIdx(m){
+  let lo=0, hi=H.notes.length-1;
+  while(hi-lo>1){ const mid=(lo+hi)>>1; if(H.notes[mid]<m) lo=mid; else hi=mid; }
+  return Math.abs(H.notes[lo]-m)<=Math.abs(H.notes[hi]-m)?lo:hi;
+}
+const quantize = m => H.notes[nearestIdx(m)];
+const degreeShift = (m,n) => H.notes[clamp(nearestIdx(m)+n,0,H.notes.length-1)];
+function fold(m, lo, hi){ let g=0; while(m<lo && g++<10) m+=12; while(m>hi && g++<20) m-=12; return clamp(m,lo-11,hi+11); }
+
+/* ---------------------------------------------------------------------
+   affectKey — picks key + mode from the frame's dominant colour
+   (area weighted by saturation); low saturation gives the neutral key
+   --------------------------------------------------------------------- */
+function affectKey(){
+  let best=-1, bw=-1;
+  for(let k=0;k<K;k++){ const wgt=A.area[k]*(0.15+A.sat[k]); if(wgt>bw){bw=wgt; best=k;} }
+  let chosen=AFFECT_NEUTRAL;
+  // a strongly coloured smaller area can still set the mood if the biggest colour is grey
+  let sk=best; if(A.sat[best]<0.2){ let s2=-1; for(let k=0;k<K;k++) if(A.area[k]>0.06 && A.sat[k]>=0.25 && A.area[k]*A.sat[k]>s2){s2=A.area[k]*A.sat[k]; sk=k;} }
+  if(A.sat[sk]>=0.2){
+    let bd=1e9; for(const a of AFFECT){ let d=Math.abs(A.hue[sk]-a.h); d=Math.min(d,360-d); if(d<bd){bd=d; chosen=a;} }
+  }
+  return {...chosen, k:sk};
+}
+
+/* =====================================================================
+   SYNTH — Web Audio. Role-based timbres per note, persistent "drawn"
+   oscillators for Oramics-style continuous voices, generated reverb,
+   compressor and master gain
+   ===================================================================== */
+const S = { ctx:null, bus:null, comp:null, master:null, revSend:null, active:0, drawn:[], live:new Set() };
+const TDEF = {
+  sine:  {a:0.012, d:0.30, s:0.6,  r:0.25, gain:0.32},
+  pluck: {a:0.003, d:0.25, s:0.15, r:0.22, gain:0.32},
+  bell:  {a:0.002, d:1.20, s:0.05, r:0.9,  gain:0.26},
+  pad:   {a:0.30,  d:0.6,  s:0.8,  r:0.9,  gain:0.15},
+  lead:  {a:0.012, d:0.2,  s:0.7,  r:0.15, gain:0.13},
+  bass:  {a:0.005, d:0.22, s:0.6,  r:0.12, gain:0.30}
+};
+const DRAWN_WAVE = {sine:'sine', pluck:'triangle', bell:'sine', pad:'sawtooth', lead:'square', bass:'sawtooth'};
+
+/* ---------------------------------------------------------------------
+   makeImpulse — stereo exponentially decaying noise for the convolver
+   --------------------------------------------------------------------- */
+function makeImpulse(ctx, sec){
+  const len=Math.floor(ctx.sampleRate*sec), buf=ctx.createBuffer(2,len,ctx.sampleRate), rnd=mulberry32(77);
+  for(let ch=0;ch<2;ch++){ const d=buf.getChannelData(ch); for(let i=0;i<len;i++){ const t=i/len; d[i]=(rnd()*2-1)*Math.pow(1-t,3.2)*(t<0.01?t/0.01:1); } }
+  return buf;
+}
+
+/* ---------------------------------------------------------------------
+   audioInit — creates the context and master chain (needs a user tap)
+   --------------------------------------------------------------------- */
+function audioInit(){
+  if(S.ctx){ unlockAudio(); return; }
+  // iPhone: ask for the "playback" audio session, so sound plays with the
+  // ring/silent switch on silent (Safari 17+; older ones get the silent
+  // <audio> element in unlockAudio, which does the same)
+  try{ if(navigator.audioSession) navigator.audioSession.type='playback'; }catch(e){}
+  const AC = window.AudioContext || window.webkitAudioContext;
+  try{ S.ctx = new AC({latencyHint:'interactive'}); }catch(e){ S.ctx = new AC(); }
+  const c=S.ctx;
+  S.bus=c.createGain();
+  S.comp=c.createDynamicsCompressor(); S.comp.threshold.value=-16; S.comp.ratio.value=3; S.comp.attack.value=0.01; S.comp.release.value=0.2;
+  S.master=c.createGain();
+  const rev=c.createConvolver(); rev.buffer=makeImpulse(c, TUNING.REVERB_SECONDS);
+  S.revSend=c.createGain();
+  S.bus.connect(S.comp); S.bus.connect(S.revSend); S.revSend.connect(rev); rev.connect(S.comp);
+  S.comp.connect(S.master); S.master.connect(c.destination);
+  applyMix();
+  c.onstatechange=()=>{ if(c.state!=='running' && C.playing) needUnlock=true; };
+  unlockAudio();
+}
+
+/* ---------------------------------------------------------------------
+   unlockAudio — run from a tap: resumes the context (suspended, or
+   "interrupted" on iPhone after a call, Siri or going to the background),
+   plays a one-sample silent buffer (what iOS wants to start audio), and
+   starts a silent looping <audio> element so iOS uses the playback audio
+   session, which ignores the ring/silent switch. Afterwards it checks the
+   context really runs and says so if not
+   --------------------------------------------------------------------- */
+let silentEl=null, needUnlock=false;
+function unlockAudio(){
+  const c=S.ctx; if(!c) return;
+  try{ if(c.state!=='running') c.resume(); }catch(e){}
+  try{ const b=c.createBuffer(1,1,22050), src=c.createBufferSource(); src.buffer=b; src.connect(c.destination); src.start(0); }catch(e){}
+  try{
+    if(!silentEl){
+      // 0.5 s of silence as an 8-bit mono WAV
+      const n=4000, buf=new Uint8Array(44+n), dv=new DataView(buf.buffer), str=(o,t)=>{ for(let i=0;i<t.length;i++) buf[o+i]=t.charCodeAt(i); };
+      str(0,'RIFF'); dv.setUint32(4,36+n,true); str(8,'WAVEfmt '); dv.setUint32(16,16,true); dv.setUint16(20,1,true); dv.setUint16(22,1,true);
+      dv.setUint32(24,8000,true); dv.setUint32(28,8000,true); dv.setUint16(32,1,true); dv.setUint16(34,8,true); str(36,'data'); dv.setUint32(40,n,true);
+      buf.fill(128,44);
+      silentEl=document.createElement('audio'); silentEl.loop=true; silentEl.setAttribute('playsinline',''); silentEl.preload='auto';
+      silentEl.src=URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+    }
+    const pr=silentEl.play(); if(pr && pr.catch) pr.catch(()=>{});
+  }catch(e){}
+  needUnlock=false;
+  setTimeout(()=>{ if(S.ctx && S.ctx.state!=='running'){ needUnlock=true; toast('No sound yet: tap the picture or Play once more'); } }, 700);
+}
+
+/* ---------------------------------------------------------------------
+   applyMix — pushes master level and reverb send into the audio graph
+   --------------------------------------------------------------------- */
+function applyMix(){
+  if(!S.ctx) return;
+  const t=S.ctx.currentTime;
+  S.master.gain.setTargetAtTime(state.mix.master, t, 0.05);
+  S.revSend.gain.setTargetAtTime(state.mix.reverb*0.9, t, 0.05);
+}
+
+/* ---------------------------------------------------------------------
+   envelope — ADSR on an AudioParam: attack to peak, decay to sustain,
+   release after the note's duration
+   --------------------------------------------------------------------- */
+function envelope(p, t, dur, peak, a, d, s, r){
+  p.setValueAtTime(0, t);
+  p.linearRampToValueAtTime(peak, t+a);
+  p.setTargetAtTime(peak*s, t+a, d/3);
+  p.setTargetAtTime(0, t+Math.max(dur, a), r/3);
+}
+
+/* ---------------------------------------------------------------------
+   playNote — one scheduled note. timbre picks the recipe; bright (0..1,
+   from the outlines under the note) opens the filter / FM index; pan
+   comes from where the colour sits in the picture
+   --------------------------------------------------------------------- */
+function playNote(timbre, midi, t, dur, vel, bright, pan){
+  if(!S.ctx || S.active>=TUNING.MAX_NOTE_NODES) return false;
+  // A note whose time has already passed (the scheduler woke late on a busy
+  // phone) is dropped rather than played late, so the beat never rushes
+  if(t < S.ctx.currentTime - TUNING.LATE_DROP) return false;
+  const c=S.ctx, f=mtof(midi), P=TDEF[timbre]||TDEF.sine, oscs=[];
+  const amp=c.createGain(); amp.gain.value=0;
+  const flt=c.createBiquadFilter(); flt.type='lowpass'; flt.Q.value=0.7; flt.frequency.value=18000;
+  const pn=c.createStereoPanner?c.createStereoPanner():null;
+  flt.connect(amp); if(pn){ pn.pan.value=clamp(pan,-1,1); amp.connect(pn); pn.connect(S.bus);} else amp.connect(S.bus);
+  const osc=(type, freq, gain, dest)=>{ const o=c.createOscillator(); o.type=type; o.frequency.value=freq; const g=c.createGain(); g.gain.value=gain; o.connect(g); g.connect(dest||flt); oscs.push(o); return o; };
+  const fcap = v=>Math.min(v,16000);
+  switch(timbre){
+    case 'pluck': {
+      osc('triangle', f, 0.8); osc('sawtooth', f*1.003, 0.35);
+      flt.frequency.setValueAtTime(fcap(f*(4+10*bright)), t); flt.frequency.setTargetAtTime(fcap(f*1.6), t+0.004, 0.09);
+      break; }
+    case 'bell': {
+      const car=osc('sine', f, 1);
+      const mod=c.createOscillator(); mod.frequency.value=f*3.5; const mg=c.createGain();
+      mg.gain.setValueAtTime(f*(1+3.5*bright), t); mg.gain.setTargetAtTime(f*0.25, t, 0.45);
+      mod.connect(mg); mg.connect(car.frequency); oscs.push(mod);
+      osc('sine', f*2.01, 0.12);
+      break; }
+    case 'pad': {
+      osc('sawtooth', f*0.996, 0.5); osc('sawtooth', f*1.004, 0.5); osc('sine', f/2, 0.35);
+      flt.frequency.value=fcap(f*(1.8+3.5*bright)); flt.Q.value=0.9;
+      break; }
+    case 'lead': {
+      const o=osc('square', f, 0.7);
+      const lfo=c.createOscillator(); lfo.frequency.value=5.4; const lg=c.createGain(); lg.gain.setValueAtTime(0,t); lg.gain.linearRampToValueAtTime(f*0.007, t+0.3);
+      lfo.connect(lg); lg.connect(o.frequency); oscs.push(lfo);
+      flt.frequency.value=fcap(f*(2.5+6*bright)); flt.Q.value=3;
+      break; }
+    case 'bass': {
+      osc('sawtooth', f, 0.6); osc('square', f/2, 0.4);
+      flt.frequency.setValueAtTime(fcap(f*(3+7*bright)), t); flt.frequency.setTargetAtTime(fcap(f*(1.5+2*bright)), t+0.005, 0.12); flt.Q.value=2;
+      break; }
+    default: { osc('sine', f, 1); osc('sine', f*2, 0.08*bright); }
+  }
+  const a = timbre==='pad' ? Math.min(P.a, dur*0.5) : P.a;
+  envelope(amp.gain, t, dur, vel*P.gain, a, P.d, P.s, P.r);
+  const end=t+dur+P.r*1.6+0.06;
+  for(const o of oscs){ o.start(t); o.stop(end); }
+  S.active++;
+  const live={amp, oscs, sustainEnd:t+dur}; S.live.add(live);
+  oscs[0].onended=()=>{ S.active--; S.live.delete(live); try{ amp.disconnect(); pn&&pn.disconnect(); }catch(e){} };
+  return true;
+}
+
+/* ---------------------------------------------------------------------
+   drawnVoice — lazily builds the persistent oscillator chain for a voice
+   in drawn (Oramics) mode
+   --------------------------------------------------------------------- */
+function drawnVoice(i){
+  if(S.drawn[i]) return S.drawn[i];
+  const c=S.ctx, o=c.createOscillator(), o2=c.createOscillator(), f=c.createBiquadFilter(), g=c.createGain(), pn=c.createStereoPanner?c.createStereoPanner():null;
+  o.frequency.value=220; o2.frequency.value=220; o2.detune.value=6; f.type='lowpass'; f.frequency.value=2000; g.gain.value=0;
+  const g2=c.createGain(); g2.gain.value=0.4; o2.connect(g2); g2.connect(f);
+  o.connect(f); f.connect(g); if(pn){ g.connect(pn); pn.connect(S.bus);} else g.connect(S.bus);
+  o.start(); o2.start();
+  S.drawn[i]={o,o2,f,g,pn,level:0};
+  return S.drawn[i];
+}
+
+/* ---------------------------------------------------------------------
+   updateDrawn — glides a drawn voice to the pitch/level under the scan
+   line; gain 0 when its colour is missing
+   --------------------------------------------------------------------- */
+function updateDrawn(i, freq, gain, bright, pan, t){
+  if(!S.ctx) return;
+  if(gain<=0 && !S.drawn[i]) return;
+  const d=drawnVoice(i), v=state.voices[i], wave=DRAWN_WAVE[v.timbre]||'sine';
+  if(d.o.type!==wave){ d.o.type=wave; d.o2.type=wave; }
+  if(freq>0){ d.o.frequency.setTargetAtTime(freq, t, TUNING.GLIDE); d.o2.frequency.setTargetAtTime(freq, t, TUNING.GLIDE); d.f.frequency.setTargetAtTime(Math.min(16000,freq*(2+6*bright)), t, 0.05); }
+  const wgain = wave==='square'||wave==='sawtooth' ? 0.09 : 0.2;
+  d.g.gain.setTargetAtTime(gain*wgain, t, 0.035);
+  if(d.pn) d.pn.pan.setTargetAtTime(clamp(pan,-1,1), t, 0.1);
+  d.level=gain;
+}
+
+/* =====================================================================
+   CLOCK + READER — lookahead scheduler on a 48-tick bar grid.
+   Each 16th (3 ticks) the scan line reads one column band and voices
+   play; bars update tempo (feel), key (Affect), roles (styles) and the
+   Glass hold; Glass arpeggios run on their own tick division.
+   ===================================================================== */
+const C = {
+  playing:false, timer:null, tick:0, nextTime:0, bpm:96, prevCol:null, lastCol:null,
+  slots:[[],[],[],[],[]], roles:['self','self','self','self','self'], leader:-1, hist:new Map(),
+  lastLeaderMidi:null, glassDiv:6, glassHoldEnd:0, glassHold:1, glassRoot:57, arpCount:[0,0,0,0,0],
+  marks:[], sparks:[], noteSpans:[], bar:0, step:0, affectName:'', barT:[]
+};
+const tickDur = () => 240/C.bpm/TUNING.TICKS_PER_BAR;
+
+/* ---------------------------------------------------------------------
+   feelShift / feelLen — the "feel → playing" set: warmth → register
+   (warm lower, cool higher), colourfulness → note length
+   --------------------------------------------------------------------- */
+const feelShift = () => state.feel.on ? clamp(-A.feel.warm*16, -7, 7) : 0;
+const feelLen = () => state.feel.on ? clamp(0.6 + A.feel.colorful*1.4, 0.6, 1.5) : 1;
+
+/* ---------------------------------------------------------------------
+   outMidi — the octave shift: a voice's note moved by the global octave
+   (top bar, keys , and .) as it goes out, unless the voice opts out.
+   What the picture plays is worked out first, unshifted; a note that
+   would leave MIDI 0–127 stays an octave nearer
+   --------------------------------------------------------------------- */
+function outMidi(i, m){
+  let o = state.voices[i].followOct===false ? 0 : state.octave, r=m+12*o;
+  while(r>127 && o>0){ r-=12; o--; }
+  while(r<0 && o<0){ r+=12; o++; }
+  return r;
+}
+
+/* ---------------------------------------------------------------------
+   logNote — remembers a note as it was sent (audio time, length, voice,
+   pitch after the octave shift) for the note staff
+   --------------------------------------------------------------------- */
+const NL=[];
+function logNote(t, dur, k, m){
+  NL.push({t, end:t+Math.max(0.04,dur), k, m:Math.round(m)});
+  if(NL.length>700) NL.splice(0, NL.length-700);
+}
+
+/* ---------------------------------------------------------------------
+   pitchFor — maps a height in the picture (0 top … 1 bottom) into the
+   voice's range, adds the feel shift, quantises to the key
+   --------------------------------------------------------------------- */
+function pitchFor(v, cy, inKey=true){
+  const m = v.low + (1-cy)*(v.high-v.low) + feelShift();
+  return inKey ? fold(quantize(Math.round(m)), v.low, v.high) : m;
+}
+
+/* ---------------------------------------------------------------------
+   startClock / stopClock — run or halt the scheduler; stopping fades
+   any drawn voices
+   --------------------------------------------------------------------- */
+function startClock(){
+  audioInit();
+  if(C.playing) return;
+  C.playing=true; C.tick=0; C.glassHoldEnd=0; C.barT=[]; C.hist.clear(); C.prevCol=null; C.slots=[[],[],[],[],[]];
+  C.nextTime=S.ctx.currentTime+0.08; C.bpm=state.clock.bpm;
+  C.timer=setInterval(schedulerLoop, TUNING.LOOKAHEAD_MS);
+  schedulerLoop(); syncPlay();
+}
+function stopClock(){
+  C.playing=false; clearInterval(C.timer); C.timer=null;
+  if(S.ctx) for(let i=0;i<K;i++) if(S.drawn[i]) S.drawn[i].g.gain.setTargetAtTime(0, S.ctx.currentTime, 0.08);
+  releaseLive();
+  syncPlay();
+}
+
+/* ---------------------------------------------------------------------
+   releaseLive — on Stop: every scheduled note still in (or before) its
+   sustain — chiefly long held notes — fades out now instead of ringing
+   on; notes already in their release tail are left to finish
+   --------------------------------------------------------------------- */
+function releaseLive(){
+  if(!S.ctx) return;
+  const now=S.ctx.currentTime, r=TUNING.STOP_RELEASE;
+  for(const n of S.live){
+    if(n.sustainEnd<=now) continue;
+    const g=n.amp.gain;
+    try{ if(g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(now); else { g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); } }catch(e){}
+    g.setTargetAtTime(0, now, r);
+    for(const o of n.oscs){ try{ o.stop(now+r*6); }catch(e){} }
+    n.sustainEnd=now;
+  }
+}
+
+/* ---------------------------------------------------------------------
+   schedulerLoop — schedules every tick that falls inside the lookahead
+   window
+   --------------------------------------------------------------------- */
+/* scheduleAhead — how far ahead notes are scheduled: more on phones and
+   tablets, whose timers wake late while the page is busy drawing */
+const isTouch = matchMedia('(pointer:coarse)').matches;
+const scheduleAhead = () => isTouch ? TUNING.SCHEDULE_AHEAD_TOUCH : TUNING.SCHEDULE_AHEAD;
+function schedulerLoop(){
+  if(!C.playing || !A.ready) { if(C.playing && S.ctx) C.nextTime=Math.max(C.nextTime, S.ctx.currentTime+0.05); return; }
+  const horizon=S.ctx.currentTime+scheduleAhead();
+  if(C.nextTime < S.ctx.currentTime-0.25) C.nextTime=S.ctx.currentTime+0.02; // tab was asleep: don't burst
+  while(C.nextTime<horizon){
+    processTick(C.tick, C.nextTime);
+    C.nextTime+=tickDur(); C.tick++;
+  }
+}
+
+/* ---------------------------------------------------------------------
+   processTick — dispatches bar, step and Glass-arp work for one tick
+   --------------------------------------------------------------------- */
+function processTick(tick, t){
+  const TPB=TUNING.TICKS_PER_BAR;
+  if(tick%TPB===0) onBar(tick/TPB, t);
+  if(tick%3===0) onStep(tick/3, t);
+  if(state.style.kind==='glass' && tick%C.glassDiv===0) onGlassTick(tick, t);
+}
+
+/* ---------------------------------------------------------------------
+   onBar — once per bar: tempo from brightness (feel), key from Affect
+   (held one bar), leader = most striking colour, roles per style, and
+   the Glass hold/note value on bar lines aligned to the hold length
+   --------------------------------------------------------------------- */
+function onBar(bar, t){
+  C.bar=bar; C.barT.push(t); if(C.barT.length>24) C.barT.shift();
+  const base=state.clock.bpm;
+  C.bpm = state.feel.on ? base*(0.85+0.3*clamp(A.feel.bright,0,1)) : base;
+  if(state.harmony.affect){ const a=affectKey(); setKey(a.root, a.scale, a.name); C.affectName=a.name; }
+  else { setKey(state.harmony.root, state.harmony.scale, ''); C.affectName=''; }
+
+  // leader: most striking present colour among voices that are on
+  let lead=-1, best=-1;
+  for(let k=0;k<K;k++){ if(!state.voices[k].on || A.area[k]<minArea()) continue;
+    const s=Math.sqrt(A.area[k])*(0.25+A.sat[k])*(0.6+A.edgeK[k]*2); if(s>best){best=s; lead=k;} }
+  C.leader=lead;
+
+  const kind=state.style.kind, roles=C.roles;
+  for(let k=0;k<K;k++) roles[k]='self';
+  if(kind!=='none' && lead>=0){
+    const others=[]; for(let k=0;k<K;k++) if(k!==lead && state.voices[k].on) others.push(k);
+    if(kind==='canon'){
+      let distinct=0; for(let k=0;k<K;k++) if(A.area[k]>=TUNING.BIG_COLOR_AREA) distinct++;
+      const nf=clamp(distinct-1,1,3);
+      others.forEach((k,j)=>{ roles[k] = j<nf ? 'f'+j : 'rest'; });
+    } else if(kind==='glass'){
+      others.forEach(k=>roles[k]='arp');
+      if(bar>=C.glassHoldEnd){
+        const opts=[8,4,2,1].filter(hl=>hl<=state.style.glassMaxHold && bar%hl===0);
+        C.glassHold = opts[Math.floor(hash01(bar*31+Math.round(A.feel.colorful*20))*opts.length)] || 1;
+        C.glassHoldEnd = bar + C.glassHold;
+        const score = clamp(A.edgeMean*2.2 + A.motion*3 + (hash01(bar*7+3)-0.5)*0.35, 0, 1);
+        C.glassDiv = score<0.36 ? 6 : score<0.68 ? 4 : 3;
+      }
+      const lv=state.voices[lead];
+      C.glassRoot = C.lastLeaderMidi ?? quantize(Math.round((lv.low+lv.high)/2));
+    }
+  }
+  for(const [s] of C.hist) if(s < bar*16-16*16) C.hist.delete(s);
+}
+
+/* ---------------------------------------------------------------------
+   onStep — one 16th: read the column band under the scan line and play
+   each voice according to its role (own notes, drawn, canon follower)
+   --------------------------------------------------------------------- */
+function onStep(step, t){
+  C.step=step;
+  const N=16*state.clock.barsPerSweep, pos=step%N, bw=A.w/N, x0=pos*bw, x1=x0+bw;
+  const col=readColumn(x0,x1), sd=3*tickDur();
+  const swing = (step%2===1) ? state.clock.swing*sd : 0;
+  C.marks.push({t, x:pos/N, w:1/N, sd, col});
+  if(C.marks.length>48) C.marks.shift();
+  for(let i=0;i<K;i++){
+    const v=state.voices[i], role=C.roles[i];
+    const hum = state.clock.humanize;
+    const ts = t + swing + (hum? (hash01(step*13+i)-0.5)*hum*0.02 : 0);
+    if(!v.on || role==='rest' || role==='arp' || v.mode!=='drawn' || role[0]==='f') { if(S.drawn[i] && S.drawn[i].level>0) updateDrawn(i,0,0,0,0,ts); }
+    if(!v.on || role==='rest' || role==='arp') continue;
+    if(role[0]==='f'){ canonFollow(i, +role.slice(1), step, ts, col[i]); continue; }
+    if(v.mode==='drawn') drawnStep(i, col[i], ts, pos, N, step);
+    else noteVoice(i, col[i], C.prevCol?C.prevCol[i]:[], step, ts, pos, N, bw, sd);
+  }
+  C.prevCol=col; C.lastCol=col;
+}
+
+/* ---------------------------------------------------------------------
+   heard — solo logic: while any voice that is on has Solo pressed, only
+   soloed voices sound. Muted-by-solo voices keep reading the picture
+   (so a soloed canon follower still hears its leader), they just make
+   no sound, no sparks and no staff notes
+   --------------------------------------------------------------------- */
+const anySolo = () => state.voices.some(v => v.on && v.solo);
+const heard = i => !anySolo() || !!state.voices[i].solo;
+
+/* ---------------------------------------------------------------------
+   noteVoice — note mode: each run of the voice's colour is a note
+   (height → pitch, run length → loudness, outlines → brightness). A
+   note sounds when a shape begins under the line, or on the voice's
+   rate grid while the shape continues; its length follows how far the
+   shape extends ahead. With Hold on, a note instead lasts as long as its
+   shape runs ahead at that height (up to the end of the sweep), and is not
+   struck again while it sounds, so a flat line is one sustained note
+   --------------------------------------------------------------------- */
+function noteVoice(i, runs, prev, step, ts, pos, N, bw, sd){
+  const v=state.voices[i], rate=RATES[v.rate]||2, slots=C.slots[i];
+  const xc=(pos+0.5)*bw;
+  let played=0;
+  for(const r of runs){
+    if(played>=v.poly) break;
+    const isNew = !prev.some(p=>r.y0<=p.y1 && r.y1>=p.y0);
+    if(!isNew && step%rate!==0) continue;
+    const midi=pitchFor(v, r.cy);
+    if(slots.some(s=>s.until>step && s.midi===midi)) continue;
+    let slot=slots.find(s=>s.until<=step);
+    if(!slot){ if(slots.length<v.poly){ slot={until:0,midi:0}; slots.push(slot); } else continue; }
+    let steps, dur;
+    if(v.hold){
+      const ext=extentAhead(i, r.cy, xc, bw, Math.max(1, N-pos));            // to the shape's end, or the sweep's
+      steps=ext;                                                             // busy for the whole shape: no re-strike
+      dur=Math.max(0.06, ext*sd*TUNING.HOLD_GAP);
+    } else {
+      const ext=extentAhead(i, r.cy, xc, bw, rate*2);
+      steps=Math.max(1, Math.min(ext, rate)*TUNING.LEGATO*feelLen());       // slot time: sets the rhythm
+      dur=Math.max(0.06, steps*sd*(v.len??1));                               // sounding time: note length scales only this
+    }
+    const hum=state.clock.humanize;
+    const vel=clamp((0.35+0.65*Math.min(1,r.len*2.5))*(1+(hash01(step*7+i*3)-0.5)*hum*0.5),0,1.2)*v.level;
+    const bright=clamp(0.15+r.edge*3,0,1), pan=(A.meanX[i]-0.5)*1.3;
+    const audible=heard(i);
+    if(!audible || playNote(v.timbre, outMidi(i,midi), ts, dur, vel, bright, pan)){
+      if(audible){ logNote(ts, dur, i, outMidi(i,midi)); addSpark(ts, (pos+0.5)/N, r.cy, i, vel, dur); }
+      slot.until=step+Math.max(1,Math.round(steps)); slot.midi=midi; played++;
+      if(i===C.leader){ C.lastLeaderMidi=midi; const h=C.hist.get(step)||[]; h.push({midi, dur, vel:vel/v.level, bright}); C.hist.set(step,h); }
+    }
+  }
+}
+
+/* ---------------------------------------------------------------------
+   drawnStep — drawn (Oramics) mode: one continuous tone following the
+   largest run of the colour; free pitch or in key per the harmony panel
+   --------------------------------------------------------------------- */
+function drawnStep(i, runs, ts, pos, N, step){
+  const v=state.voices[i], r=runs[0];
+  if(!r){ updateDrawn(i,0,0,0,0,ts); return; }
+  const inKey=state.harmony.drawnInKey, m=pitchFor(v, r.cy, inKey);
+  const gain=(0.25+0.75*Math.min(1,r.len*2))*v.level, audible=heard(i);
+  updateDrawn(i, mtof(outMidi(i,m)), audible?gain:0, clamp(0.15+r.edge*3,0,1), (A.meanX[i]-0.5)*1.3, ts);
+  if(audible && step%2===0) logNote(ts, 2*3*tickDur(), i, outMidi(i,m));
+  if(i===C.leader && step%2===0){ const mq=Math.round(m); C.lastLeaderMidi=quantize(mq); const h=C.hist.get(step)||[]; h.push({midi:quantize(mq), dur:2*3*tickDur()*0.9, vel:gain/v.level, bright:0.4}); C.hist.set(step,h); }
+  if(audible && step%2===0) addSpark(ts, (pos+0.5)/N, r.cy, i, gain*0.6, 0.2, true);
+}
+
+/* ---------------------------------------------------------------------
+   canonFollow — canon: follower j replays the leader's notes from
+   (j+1)×delay earlier, moved up (j+1)×interval scale degrees and folded
+   into its own range; silent where its own colour is missing
+   --------------------------------------------------------------------- */
+function canonFollow(i, j, step, ts, runs){
+  if(!runs.length || !heard(i)) return;
+  const v=state.voices[i], delay=state.style.canonDelay*4*(j+1);
+  const src=C.hist.get(step-delay); if(!src) return;
+  const N=16*state.clock.barsPerSweep;
+  for(const e of src.slice(0,v.poly)){
+    const m=fold(degreeShift(e.midi, state.style.canonInterval*(j+1)), v.low, v.high);
+    const vel=e.vel*v.level*0.9;
+    const dur=Math.max(0.05, e.dur*(v.len??1));
+    if(playNote(v.timbre, outMidi(i,m), ts, dur, vel, e.bright, (A.meanX[i]-0.5)*1.3)){
+      logNote(ts, dur, i, outMidi(i,m));
+      const cy=clamp(1-(m-v.low)/Math.max(1,v.high-v.low),0,1);
+      addSpark(ts, ((step%N)+0.5)/N, cy, i, vel, dur);
+    }
+  }
+}
+
+/* ---------------------------------------------------------------------
+   onGlassTick — Glass: arpeggio voices cycle the triad (seventh when the
+   picture is colourful) on the leader's last note, in 1/8, 8th-triplets
+   or 1/16 as chosen at the bar line; the window sits around the height
+   of the voice's own colour, loudness from how much of it there is
+   --------------------------------------------------------------------- */
+function onGlassTick(tick, t){
+  const col=C.lastCol; if(!col) return;
+  const N=16*state.clock.barsPerSweep, pos=Math.floor(tick/3)%N;
+  const degs = A.feel.colorful>0.45 ? [0,2,4,6] : [0,2,4];
+  for(let i=0;i<K;i++){
+    if(C.roles[i]!=='arp' || !heard(i)) continue;
+    const v=state.voices[i];
+    if(A.area[i]<minArea()) continue;
+    const tones=[];
+    for(let o=-3;o<=3;o++) for(const d of degs){ const m=degreeShift(C.glassRoot,d)+12*o; if(m>=v.low && m<=v.high && !tones.includes(m)) tones.push(m); }
+    if(!tones.length) continue;
+    tones.sort((a,b)=>a-b);
+    const r=col[i][0], center = r ? pitchFor(v, r.cy) : (v.low+v.high)/2;
+    let ci=0, bd=1e9; tones.forEach((m,x)=>{ const d=Math.abs(m-center); if(d<bd){bd=d;ci=x;} });
+    const win=tones.slice(Math.max(0,ci-2), Math.max(0,ci-2)+4);
+    const n=C.arpCount[i]++, L=win.length;
+    let idx;
+    if(i%2===0) idx=n%L; else { const p=Math.max(1,2*L-2); const q=n%p; idx= q<L?q:p-q; }
+    const m=win[clamp(idx,0,L-1)];
+    const vel=clamp(0.3+A.area[i]*2.5,0.3,1)*v.level*(r?1:0.6)*0.8;
+    const dur=Math.max(0.05, C.glassDiv*tickDur()*TUNING.LEGATO*Math.min(1,feelLen())*(v.len??1));
+    if(playNote(v.timbre, outMidi(i,m), t, dur, vel, r?clamp(0.15+r.edge*3,0,1):0.3, (A.meanX[i]-0.5)*1.3)){
+      logNote(t, dur, i, outMidi(i,m));
+      addSpark(t, (pos+0.5)/N, clamp(1-(m-v.low)/Math.max(1,v.high-v.low),0,1), i, vel, dur);
+    }
+  }
+}
+
+/* ---------------------------------------------------------------------
+   addSpark — queues a visual spark (shown when audio time reaches it)
+   and the span used for the notes count
+   --------------------------------------------------------------------- */
+function addSpark(t, x, y, k, vel, dur, small){
+  C.sparks.push({t, x, y, k, vel, small:!!small});
+  if(C.sparks.length>220) C.sparks.splice(0, C.sparks.length-220);
+  if(!small){ C.noteSpans.push([t, t+dur]); if(C.noteSpans.length>200) C.noteSpans.shift(); }
+}
+
+/* =====================================================================
+   SOURCES — demo scenes (drawn live on a canvas), image and video files
+   ===================================================================== */
+const SRC = { kind:'demo', scene:'fields', el:null, w:0, h:0, url:null };
+const demo = document.createElement('canvas'); demo.width=TUNING.DEMO_W; demo.height=Math.round(TUNING.DEMO_W*2/3);
+const dctx = demo.getContext('2d');
+
+/* ---------------------------------------------------------------------
+   drawDemo — three generated pictures so Oramic plays with no files:
+   fields (drifting colour fields), orbits (glowing blobs), grid (a
+   night street grid with yellow cabs). Colours drift slowly so the
+   Affect key changes over minutes
+   --------------------------------------------------------------------- */
+function drawDemo(t){
+  const sc=demo.width/480, W=480, Hh=320, g=dctx;
+  g.setTransform(sc,0,0,sc,0,0); // scenes are authored at 480×320 and drawn at DEMO_W
+  if(SRC.scene==='fields'){
+    const h0=(t*1.6)%360;
+    g.fillStyle=`hsl(${(h0+200)%360} 35% 9%)`; g.fillRect(0,0,W,Hh);
+    const bands=[[0.08,0.30,h0,70,46],[0.42,0.22,(h0+38)%360,62,34],[0.70,0.22,(h0+170)%360,45,58]];
+    bands.forEach(([y,hh,hu,s,l],j)=>{
+      const yy=(y+0.025*Math.sin(t*0.3+j*2))*Hh, ht=(hh+0.03*Math.sin(t*0.21+j))*Hh;
+      g.fillStyle=`hsl(${hu} ${s}% ${l}%)`; g.fillRect(W*0.07, yy, W*0.86, ht);
+    });
+    g.strokeStyle=`hsl(${(h0+90)%360} 80% 72%)`; g.lineWidth=7; g.beginPath();
+    for(let x=0;x<=W;x+=8){ const y=Hh*(0.5+0.32*Math.sin(x*0.013+t*0.5)*Math.cos(x*0.004-t*0.13)); x?g.lineTo(x,y):g.moveTo(x,y); }
+    g.stroke();
+  } else if(SRC.scene==='orbits'){
+    g.fillStyle='#05060c'; g.fillRect(0,0,W,Hh);
+    for(let j=0;j<5;j++){
+      const a=t*(0.18+j*0.07)+j*1.3, x=W*(0.5+0.36*Math.cos(a)*Math.cos(j)), y=Hh*(0.5+0.36*Math.sin(a*1.3+j));
+      const r=30+22*Math.sin(t*0.4+j*2)+j*6, hu=(j*67+t*3)%360;
+      const gr=g.createRadialGradient(x,y,0,x,y,r); gr.addColorStop(0,`hsl(${hu} 85% 60%)`); gr.addColorStop(0.7,`hsl(${hu} 85% 50%)`); gr.addColorStop(1,`hsla(${hu} 85% 45% / 0)`);
+      g.fillStyle=gr; g.beginPath(); g.arc(x,y,r,0,7); g.fill();
+    }
+  } else {
+    g.fillStyle='#0b1024'; g.fillRect(0,0,W,Hh);
+    const bs=48, st=12;
+    for(let by=0;by<Hh;by+=bs+st) for(let bx=0;bx<W;bx+=bs+st){
+      const hsh=hash01(bx*7+by*131); g.fillStyle= hsh<0.5?'#2a2733':hsh<0.8?'#4a3326':'#24343a';
+      g.fillRect(bx+st,by+st,bs,bs);
+      if(hsh>0.62){ g.fillStyle='#e9b44c'; for(let w2=0;w2<6;w2++) if(hash01(bx+by+w2*17+Math.floor(t*0.2))>0.55) g.fillRect(bx+st+6+(w2%3)*14, by+st+8+Math.floor(w2/3)*18, 7, 9); }
+    }
+    for(let c2=0;c2<14;c2++){
+      const lane=c2%2, speed=40+hash01(c2)*50, hor=c2<8;
+      const off=(t*speed+hash01(c2*9)*800)%(hor?W+40:Hh+40)-20;
+      const line=Math.floor(hash01(c2*5)*(hor?Hh:W)/(bs+st))*(bs+st)+3+lane*5;
+      g.fillStyle = c2%5===0?'#d8382a':'#f4c51f';
+      hor? g.fillRect(off, line, 16, 6) : g.fillRect(line, off, 6, 16);
+    }
+    g.fillStyle='rgba(255,140,60,.18)'; for(let k=0;k<6;k++){ g.beginPath(); g.arc(W*hash01(k*3),Hh*hash01(k*11),26,0,7); g.fill(); }
+  }
+}
+
+/* ---------------------------------------------------------------------
+   setSourceDemo / setSourceFile — switch the picture. A new pick resets
+   the colours and switches every voice back on (picture colours rule)
+   --------------------------------------------------------------------- */
+function newPick(){ A.fresh=true; state.voices.forEach(v=>v.on=true); syncUI(); }
+
+/* ---------------------------------------------------------------------
+   sourceName — the picture's name for presets: a file's name without its
+   extension, "paper", or "demo " and the demo's scene
+   --------------------------------------------------------------------- */
+function sourceName(){
+  if(SRC.kind==='paper') return 'paper';
+  if(SRC.kind==='demo') return 'demo '+SRC.scene;
+  return (SRC.fileName||'').replace(/\.[^.]+$/,'').trim();
+}
+
+/* ---------------------------------------------------------------------
+   loadSourcePreset — opening a picture: if one of your presets has the
+   picture's name (Save as source name), it is loaded
+   --------------------------------------------------------------------- */
+function loadSourcePreset(){
+  const n=sourceName(), u=lsGet(LS_PRE)||{};
+  if(n && u[n]){ applySettings(u[n]); refreshPresetList('u:'+n); toast(`Loaded preset “${n}” for this picture`); }
+  const el=$('pSaveSrc'); if(el) el.textContent = n ? `Save as “${n}”` : 'Save as source name';
+}
+function setSourceDemo(scene){
+  cleanupFile(); ghost=null; SRC.kind='demo'; SRC.scene=scene; SRC.el=demo; SRC.w=demo.width; SRC.h=demo.height;
+  $('srcSel').value='demo:'+scene; $('srcNote').textContent='Drop an image or video on the picture, or pick one above.';
+  newPick();
+}
+function cleanupFile(){
+  if(SRC.kind==='video' && SRC.el){ SRC.el.pause(); }
+  if(SRC.vid){ try{ SRC.vid.pause(); SRC.vid.removeAttribute('src'); SRC.vid.load(); SRC.vid.remove(); }catch(e){} SRC.vid=null; }
+  if(SRC.url){ URL.revokeObjectURL(SRC.url); SRC.url=null; }
+}
+function setSourceFile(file){
+  if(!file) return;
+  // the type, or (some phones send none) the file's extension
+  const ext=(file.name.split('.').pop()||'').toLowerCase();
+  const isVid=file.type.startsWith('video') || /^(mov|mp4|m4v|webm|ogv|3gp)$/.test(ext);
+  const isImg=!isVid && (file.type.startsWith('image') || /^(jpe?g|png|gif|webp|heic|heif|bmp|avif)$/.test(ext));
+  if(!isVid && !isImg){ toast('That file is not an image or video'); return; }
+  cleanupFile();
+  const url=URL.createObjectURL(file); SRC.url=url; SRC.fileName=file.name;
+  if(isImg){
+    const im=new Image(); im.onload=()=>{ SRC.kind='image'; SRC.el=im; SRC.w=im.naturalWidth; SRC.h=im.naturalHeight; newPick(); loadSourcePreset(); };
+    im.onerror=()=>toast('Could not read that image'); im.src=url;
+  } else {
+    // Muted, inline and in the page (Safari and iPhone only decode a
+    // video that is), started at once from the tap that chose it; it
+    // becomes the picture as soon as its size is known
+    const vd=document.createElement('video');
+    vd.muted=true; vd.defaultMuted=true; vd.setAttribute('muted','');
+    vd.loop=true; vd.playsInline=true; vd.setAttribute('playsinline',''); vd.setAttribute('webkit-playsinline','');
+    vd.autoplay=true; vd.preload='auto';
+    vd.style.cssText='position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none;z-index:-1';
+    document.body.appendChild(vd); SRC.vid=vd;
+    let ready=false;
+    const note=t=>{ if(SRC.vid===vd) $('srcNote').textContent=`${file.name} — ${t}`; };
+    note('loading the video…');
+    const go=()=>{ if(ready || !vd.videoWidth || SRC.vid!==vd) return; ready=true;
+      SRC.kind='video'; SRC.el=vd; SRC.w=vd.videoWidth; SRC.h=vd.videoHeight; newPick(); loadSourcePreset();
+      note(`video ${vd.videoWidth}×${vd.videoHeight}`);
+      if(vd.paused){ const q=vd.play(); if(q&&q.catch) q.catch(()=>toast('Tap the picture to start the video')); } };
+    ['loadedmetadata','loadeddata','canplay','playing'].forEach(ev=>vd.addEventListener(ev, go));
+    vd.onerror=()=>{ if(SRC.vid!==vd) return; const c=vd.error?vd.error.code:0;
+      const why = c===4 ? 'this browser cannot play its format (an iPhone .mov is often HEVC: try an .mp4 in H.264)' : c===3 ? 'the video could not be decoded' : c===2 ? 'it could not be read' : 'it would not load';
+      note(`can't play: ${why} [code ${c}]`); toast("Can't play that video: see the note under the button"); };
+    vd.src=url;
+    const pr=vd.play(); if(pr && pr.catch) pr.catch(()=>{});
+    setTimeout(()=>{ if(!ready && SRC.vid===vd && !vd.error){ note(`not started after 6 s (ready state ${vd.readyState}): tap the picture, or try an .mp4`); toast('That video has not started'); } }, 6000);
+  }
+  $('srcSel').value='file'; if(isImg) $('srcNote').textContent=file.name;
+}
+
+/* =====================================================================
+   NOTE STAFF — the notes the voices play, as notation over the picture:
+   treble, bass or grand staff (auto picks), key signature from the key
+   playing, heads in their voices' colours, the last bars scrolling left.
+   Clefs and accidentals are Bravura glyphs (SMuFL; a five-glyph subset
+   inlined below, © Steinberg Media Technologies, SIL Open Font License)
+   ===================================================================== */
+const BRAVURA = new FontFace('OramicBravura', 'url(data:font/woff;base64,d09GRk9UVE8AABk0AAsAAAAAPTQAAXtkAAAAAAAAAAAAAAAAAAAAAAAAAABDRkYgAAABEAAADV0AABejBeEQpUdQT1MAABj0AAAAIAAAACBEdkx1R1NVQgAAGRQAAAAgAAAAIER2THVPUy8yAAAO4AAAAEwAAABgTt9OC2NtYXAAABikAAAAPAAAAETgd8McaGVhZAAADnAAAAA2AAAANjO/je1oaGVhAAAOwAAAACAAAAAkDzwFNWhtdHgAAA6oAAAAGAAAABgJRf/7bWF4cAAAAQgAAAAGAAAABgAGUABuYW1lAAAPLAAACXUAACNSyDQ1H3Bvc3QAABjgAAAAEwAAACD/uAAyAABQAAAGAAB4nL1Yb2xb13WX4rC7YzxnzqIU2zz0RjGWZqEJW0ncJl2K0eKj9WrqUSEpux4ytI98l+RtHt+j730UzaaJJZmURB6SIik7ihOncewkW72t3WosRQK0BbaucbYiHbYBA4Zi3YoOa7d92D4E1MAMGO59jxIlxUGxAdOX98h7z7/fOed3DjU6cvttI6Ojo+gY0+eKTBfvhzfwyMa9oxvje0c27rtt4749Gwdv/629e96PHNj45IGfv/PAz73sO3DXb9zZOfDRl+46cFdw/4j/tpHRETRy58g9I782cnDkgZHL+7+9/7v7v1e0qHL4kcPycXRCPCaOHnYfR9zHxJHgw5+c8GxjyrGOGclS7hBGDOww3SB5nT2F7QxOOIRaKcKyeJoYVMdJks5ZtmlnKeH4eD41hamFnRzBSpHZBaJbeNaitoV1y8C2kyMMO4Qx6tiMEh6ctAtlRrM5B2+9TRyeOBr4GezkHKfwWKlUCvLB1aBFnAAuUSeH44QTNkcMHLEtB2t6nuBxL77xoN+fzFHuHiXsjFPSGRFRmzRNLE4MXLQM4WiO4IQaxbECsdzLUfdCAJ8kjIuojgSPBLFU5skKNWm7QImBU8S0SwEZuEDU5DbW53Rq6imTuE7qOBJ6AuvOY24sPM1oweFBTs2gzbKxSNTvP/S///NL32cUDUdiWhJH1UlFSyjDruNDeOIojpAUK+qsjCcOH/7E/8mgfyauhKaPRRV/Mkdw1tZNLkpG4LgLQxyLRLHA3bExd2i+aOoOwSWbmUaJGgQbZI6YdiFPLEfoSNumqadspjt0juCMUFRg9hdI2uEBqaJYKNjMkbbkaZoR3RFxkkzGZo50RE+LQqZpmROTWtki5Q5N47Sdzxct6lDC3Xw5ttA+J/zQcYYR4paviCHD9Dwp2ewpUeelHE3npD2O83oZpwjmOV30jMx6XighhrhZ0JljEcZztODmXvYCl6XoYWGadonLADbr0NXs2EJxkRMjgLlTNKh4ydsGzVDPEiMG5Q6jqaIjpBghZhnrHJu2lRVPJ0fKEmzLdjC3TQOnyuLLPCfmHOGihF3YeABTK20WDSoErTI2CKNzLugiaB7Aad0S7qSKlmEKR0g+RQxDvG33QrcMm7nG3GK3ypgPms1D18BOTnfkERs0rKXnCd90VkQtnN3px5DLEoGtcx7AObtE5giTvgolKYIZMYm+1drCosdG5QIRteFh7upl5EyRMiKLL2OzrTwwkteptckPQ31v2IRLj/VCwSyLuxI+O12UWmQ5CvNcIOts+m5LmqFsOICg3x9WIqqmJtWYlvCPb+OpccxIhjDpjVDDieyPDDUJ34rSTe8QqU7ZpiGkPsBzAV/aJDozy1iwvMgdx7yYznnUltfLfrcqCOZ2kaWJay6AU0VqGtjjLTcPXsCy94J+//huIh6OQGDkJpwXSNoraNc41jOOR8LpzTC4ozsyLQKk8RijWWrp5oDTdmIjSIOkJQvYmR10n7bzBdsisn44Hi7cW2EnLE4Puu4DLO5ol7xuEKFLN2QzOXYAG8QkDrWyAZF2XkxxhzpF8QU+dGhAEuJIMottEvG1rNSMF86mywNW3QFAQBhM53QrK5RmbJbX3RpLlbGgx0HtbYdC+I4tUsLEmqPMtgS+IthQ0cnZbHeInGYt0V1EmCHircDsLNPzefHuiEFN07qJS4yKDNrMa7UCYdyWoeG0bW3i7SVrm09Bv39GiU+riYQa0/Cv48mYFvbaYYawPOVyhFGOc4SRVBlnmW45goMkWYt5kdNZlgQGTnum7ZSjU0tymyyqAY7bbEuhopjygmzLAXkzgPNEKpR059FveTvnubODE9Pczs5Fa/OjXA34LczyYkoMtAEgGVtMBOFs2rYMKsqYP+b3H8EaoS517cqkZbNBwVCHY2oZdI4aRd0cqh3B8FuFYzO8s6Z5YHOWeZOCOpyYmaDfP/Hhgh8Y10DZ5sD42cdEYMecIHo65+ZN1I9OLXdc6il7bpgkLNuhaZfXholOUjsngwHmMZqBPTQF7Ti6ZRzSTdsi2CFnnQHN5Yp53TrEiG7I3S1HdMmlbqdKDwoFZhcYFStMXk/nqEW2rueJoxu6o+MMJabBZZhCThgQrUktsXy5BL5tZtucDGQ8n4nOqVnGc5SUtoiqyAkL+v0PYc3elZJbZ6TIiTzZzc9iSJiEc0zOFkyapo5sZIdYoouGWs/ruYEbaZsxwguiVK3sLvb0RgkjIvMeJVtiSSkUTNERXs0XGM1LNIQzYjAIJApiN7CGqEJELOj4YTms3fnhBbp74rkTFrtkdosS5TndNLG3KsiVw90A87boaiJKlBOhSTfmCHOonJrlXWgHMDmbJgXZwXr6KcsumcTIEg8ej/GGG2W3t27RDrnL3LZwl4QPyUjQ739EwrGDVDapx2ZDRBT4oHETwPkilxAMNyixHMrEPrl7dXAJTwp52A0L7ty0/t83rJ0TJSkmihYSY8S/7TdbiqRtUUNW0TRlSHM2NTDNDA/fAckMmHhzQ80TMSzDamIyGlKnlbg/OaW4v7gSsUjyVCiuYDWBZ+Kxk2pYCePxUAKrifEAPqUmp2KzSXwqFI+HtORpHIvgkHYan1C1cAArn52JK4kEjsWxOj0TVZVwAKvaZHQ2rGrH8bHZJNZi4jfdtJpUwjgZk6KeKlVJCGXTSnxyKqQlQ8fUqJo8HcARNakJnZFYHIfwTCieVCdno6E4npmNz8QSCg5pYazFNFWLxFXtuDKtaEmhaDI2czquHp9KBvBMKKloyQBOxkNhZToUPxEQHsaSU0ocyytBrGpYi2HlpBBOTIWiUSwA2dSBp2LRsBLHxxQcVUPHoorrjnYaS/wCOByaDh1XElt6xTUvgi0EhMBxRVPioWgAJ2aUSVW8qFpYjSuTSXlTDStaUnwbi4v9IaE8MatoSTUUHZgI4FNTijShajik4dCkKA03Yi0ZDwk9yVg8uenKKTWhBHAoriaEC5F4bDqARQpjERnjbEKR+dI8f0VaxHe7CyIWl9JegGElFFW14wnhxq67Qe+/FppY5syRkdHR5dtHPiL+07Nn9Opt2T2/sudbvs99Y1/vJxt7Nx4aq603G50OevGFK1e+fAX98F++2bsDej4EP+L/lHobfemVM787D+gZMM+Uiij0KO/vh/sQPNH9TDeFmucatXML6MTJiHbqBIo88vkgYAT9Y707+o/2aoCuwmvNl1fRc81mo3kOrU+98DA8iaD/8fvLM4Bm4cyL8DyC7oXW1S66fuFrr8OfI/jT3FsaoClIn4RpBJ/5+gO9BwG9C717vgK9TyP4Tvlf599BtfVG/VIH/ceNd/9Rutq7+1DP178f0BkAWHkJ/dV/PTL2B/B6AZIIIl848fjj6OmnueOUUKW63Kg9j5Zfq/0h/D6C3uG/+bebgPqj//34WOssNMpV9FA+/ptwFMGRt05830FrK+srXUBrsNqGDoLu+ValhfSX8m/Amwi+8/U3bl5GL64268159M3+t3zN+Tp8aQU9vVKqlQD1J6Hv+3fofQzBdy/+/T/8FL397pt/9NYfo4trUuCf+zfGauuN1nod/aDy7nF4CEGUfDZho3PVGtTW0b7ee71274Wx/jF4vP9L8CCCT/1J5AeA/gLe+Aa8g+Avn7zx24AKsFB5FtCzsLIGFxHcePtv/xPQe/DmfdA/guBgsb93+kEUCx482v/FMFpcqi7BeQTV1eoFQG3oNDst1Pvl7/Xu/rv3eh9BP/rpt3v7oPdRBL1j9/ZQPwRo4xceHTOBczARmNf4dUDX4do1uI7gOr9mAmr0V8dMcBx5ftWR51evynPnqglo3/h6/9NjreVWvQWoBa0mAPrK5Wuvv3oZ/fid6zclip/72u+0UAUq9UoNza+cW56voOrS/OISoBrUodZAldZyF7qo8UqnV4GXETy32FkQFfn0Qr2MAFbf//7aAvrqj8cAVt6GGwhebKw3VtHq+muvXFpDF9oXmmuALsKF5U4FXZzvfBHOIigvzZ2bQ89y66n8WbRcW6mvAFqE2kVoo339T/Tu7aljNajX64AATjhnAFVhuQGrCHqf8kG32q4KyH0VWFqCCoL3131Qba20ATWg2WgIoSY0GuhS58+u/Z6w3V0RsPcf8EGlvdQF9Dz4OtBpQxfBRt0H7eXWMqA6CJOof0f//jG4dPO1a4A60KrDMoKDPijHHQaoAktNWEX7Hu0t9Pxj3VZ7TZTlX/ugvSJUSMDqCKB0fqkuMG3DGoLePh90qu3zgBagugRVBP17fPWFlWcXq+hchT7zxWW0CCvr8upeH3Qq7crQ1V/1wTPVheoKqq6UzgOgSm3pvDgI74r5hU53FTWgIT51obMgYv64D+aXFoV0bW7xQ6UvdS60kJCV0u15WELQv9MH1Y5A7CJ0ZQf2PuaD59vddhPdfNXnya5B+5x0df/g9nMCXHF73Adrq+vdFuq2rqwBoFshdmbBV4VKB9YR/MQH3faX11ro8/1DY9XSkyVHZH+pWW+h2mr9FbiG4Hrjq8011Lz85pVXZaS15jJqLjUZFBAUanZtEe3bWLm798Ox/wFO/q+JAAAAAAEAAAABe2SzgvdhXw889QAAA+gAAAAA5ptuMwAAAADmsmOc/k74OAkPB58AAAAGAAIAAAAAAAABdwAAAp8AAAKs//sA4gAAAKgAAAD5AAB4nGNgZGBgv/NDhYGBe8c/v7/ZnPzMLxhQARsAntEGgXicY2Bh3ME4gYGVgYGpiymCgYHBG0IzxjEYMSxlQAMCSOxg3xB3BocHAY+S2O/8UGFgYL/DfoeBgYERJMcozHibgYFBgYENAFfMDXx4nN1aW24jxxU9jp0E0YcXkI+gQQSBDVCSPXGcYPzFkSiJMEXKJDUT54+PJtkZspthNyXrzyvICrKB7CIryVqCOvdWdVXziQkCA4EwmmazHveee+6rSgB+ib/gY3z0ya+A2o+APn+ET2s/6vPP8Gnt7/r8MX5b+4c+f4Lf1P6lzz/Hr2v/1udfcO4VMqzwgjUSzDBHgQj/RIRX+AKv8DXqiNBHgRgJUowQY40ZItwjxgQJhogwQIwx5kiRYYEMMySIkSPCLZYY4Q4RPuPaBVZ4jUtc4pk/F8i31r5AihgFLvE5d39GggJzROhxVTPqibtHuEGGlDJ3MMQSMSLU8AZrDPGEDf+v4QJnOMMAcySUqpzVR4YpCjxjiDVny4gFEowRI+V+ZqcNUky4d0RpYs5uoY0IXaw41l+5Haxg9HjL2TkSjonwJS74L/IkC/e10oxpo0QlMTgZlJ+56pBy2ZFDLJAj49MThkiwwBAjLLhaieSQsjbwHZ8LvEZUsU+OMTmxQoGcdjJrXSCjjS7RxQ3axPX8J/k589B/QBMdatRFBwOi38IV3/bR3It9hHMy/WvOjTHCGhsy4UU94Av88SfU8AwP6KGJBu7xBm00lcXGljNkau2IHC5ZeZyNxhvFfp/T/sL8grwx/phgiQ2ZUyhvjNUXmJBBE74zv5+UiSt6nuwksowZCYR7Gb3QrPrEmVMn1QprZPgro4dhWd2TYoMVVpxbeLqVc8eUWtYVm8aY8vs117KSDDHGkNIuiUHpMQtGnRk29J1CvzWSL6l/Sm+RSOZ7mkgosj85PIaUzsgUe2MzZ4spUTA4CZrv6bMp0Z1z77mnn5F/iSF5OOKKOeZqqUng9UsnSaxvUko3JA6p8n5OT/YjQKaYrundZx6zhBkSSyTO5J4FtiOjL7NgIxJvdERdWbVhvrBvlsj4eerimtVprZnFzDERaIQNeTjxEF4QmaHGzIx2tJ9F0heP2Sm1jRgZFxpDX9zIJeVcEMHcxeM40KyuyI6xUD3sjilXksyQMOaWTLeWlvljjrbojDSjLBwiMXOl+TRx7w5hIXhdcg9fNz/Ki3T5VpYL2TtRLIZEyc5ab2XbVBmc78B24/gwOgmR3TiXLNg1X3Cck5MSfdYeslYSwXdNm8bkxHYGtzqWXmAQeKG32sgRMt2X16z9N8aNNa1mY99UbbHtETJuqN5ZrSV25/4JMsXaajZkTFwod7OAfxnG2HiylPHRap871lajqUTLsrJJ+LzbAhIrrtHEDVrooIUBWsy7fZyhdqC2qikOU406VgcrTc6qz6I/Zb0h+m/b0vffaGcNe6f+YPb6DDkz3Wm4WwaOdc+1Ir7k83vnfbnmKRO5wypOIvdZEDFi9UNTk44VfathXeNBoh4c1l6+T4RWLrOfWKV2UoW8zw6WS76X5/SIcSVO+5qbz1OyzK+MxzsskqvEpceIXazsXR2dUILFVtV2jD+25pBqwlYFwqZDFb9k/BVHxF4cyon47tj7Ifyzet5vZb7T9Dyca5Za5VjZhswjpcdnZNlEPanQb+rO8409R1oHFdTUzj1nlRzWFXZWWcFk2mPI6DK+TisW2ka6Wr0eZkHdaThmxkp17MzF3yVxKWOajLa1ZDUGHmKGxT2ivM/M0Smz5pqzLI+tZRvEbc6dTrFiTk1Tl8dip03s3kmmnmn1uHTvC9dzJ8x/C9phTeuJL2b6u8xwK5Ul86wmVkl3cDz0rv04XWin0kQP92ihz86sy47sd/QO83xdyRQPlGVJ/yr7MomfIm+slhPdU5WrHtTZttuQ2nimnXaIdKh1hhHjUELkbBVXRqwqH/frXe60cT2+rXNftC6RNaXejT0Jy1ovrIVfDlZ9fhciNeviYCW9IUer35anCdved1hbiRG2X6syZKrxN2MFKsgKtybaSWXMsa/Jly+ZkTusNvwa7LhXpsrsMMYk6vOJ7ie17UY9Y1fkqbv4tR1zZIdjkTpX64V9WthjiFzGVlP1lFfU/MP3PN1mVdm2e47/TX9RP9JhxOzK54HX2Sgknul3nHKG8LS3rpDqONGqquzSd9d3ZR2f64p+VxZWbBPK6vPT1j6F7nNO2wmrJCb/oJ2AX9vNWbOZGedalU+8U7m5vrF5ws+sJQYrRXRF3e3JzFKRlJyxa/Uls728K/SUIiEfJ9zNWtPuZzWwuVP4KSdifk2+v/fOFNlwnxBnqeUTrayfOPJ5Z2210XpWfOf3GjWyEzzlQ/xko7LbOafU0353Iejk1PAH9moJq+fCy86FngitDmTAMOdVMRnTOtKfr1yEFTscq0XDTkXWEN8Pq+bUnbGsVI94R80tbFx6DLHopO48XpixcucJ6Z4Kw1ra9phfEVXbc6cVtEPbntoBZkGW8eu13ese4oycyEkODs8eyrMQ/6xwyTGxq/Qm3DfXOmatNbucahS0T+zF2GNsryvnTKRbednZxIf3lO9Z4/4sYPh29Sfr/Xc4+1F4P9LrIJv4Zw8f5j3Cmz8EvDlc0WxXRyLVrsqpfnIXJCtv6FmWE/uyrPhDomccLyeeUviVYLlTyMJ9Ox47B/v/P/c61ssMXC/TQcN1LWcH7ulGrIkzd26S8v5k4VnpCRlroYiM2tchV2udau28fe4q+d2eypnu6wptNNDCPbUwUt/xDqy8HevzjH+Ad2jwfinivIi3TV28RYvne9e8S23wG/N9jax7xz7uDl08ci1Zo4cG1/5e7w8ifjafviWK15zbxJ/1RqvPVbvoce17PPDGrqnjzAyjxSM16uAWEd7ofh103Q3fPWURSQfoeruGUrW4o5VMcLnCnX7bwBveJLYof51ImeeOk/NGJW0QI7PygPeLj0S6x7eP6OEBXb1vbFBnkbZDHW7QU12alEAsIRJd8Q7ze464xR0GlOKB3JORdWpo9LnmfLPrt3wrknXVyj3WLHaVC8VS5DD4v3U796l/mzc9liHbckS0dJu79miFpmLf0BtJHx3BvuSfke+at5cN6t3fKa9dLbTBLg7YHW6pRZN4tPUvFMz5wxVXarv5ZmaP7wfemsJusXzbw/BKzyaa+A6POkLWq2ohfmDkL7UQnBv6+8pFDd/GHbXhlbNol1zaRuUdPa7JUQ3ao+9QuKGX3qvkjx6PrB0flYVdJ1mIr/UWO+6UCCFr2b1DC17zjrqtEvYdGsfXvaj8rYapt2d697zmLf1X+BNe4Rv0cY8BbvFNZUb4KaqssOvenyv+B8WQ9KYAAAB4nGNgYGBiYGBgZmBgEGFgZmAE0ywMBgwMDBwMHCC5BwEPkh4l/f8PZSX8/y+/UX6B7GKwWjAAAFSXDi54nGNgZgCD/1sZjBiwAAAswgHqAAABAAAACgAcAB4AAURGTFQACAAEAAAAAP//AAAAAAAAAAEAAAAKABwAHgABREZMVAAIAAQAAAAA//8AAAAAAAA=)');
+let musicReady=false;
+BRAVURA.load().then(f=>{ document.fonts.add(f); musicReady=true; }).catch(()=>{});
+const G_CLEF='', F_CLEF='', FLAT='', NATURAL='', SHARP='';
+const LETTER_PC=[0,2,4,5,7,9,11];
+const TREBLE_BOTTOM=30, BASS_BOTTOM=18, MIDDLE_C=28;   // staff steps: C4 = 28
+const ST = { shown:'treble', lastBar:-1, lastCheck:-1e9, first:true };
+let ghost=null;   // the pen's note: {k, m}
+
+/* ---------------------------------------------------------------------
+   keySigOfMajor — the signature of the major key on pitch class pc
+   (F♯ with six sharps): sig > 0 sharps, < 0 flats, and each letter's
+   alteration in it (sharps on F C G D A E B, flats on B E A D G C F)
+   --------------------------------------------------------------------- */
+function keySigOfMajor(pc){
+  const SIG=[0,-5,2,-3,4,-1,6,1,-4,3,-2,5], sig=SIG[((pc%12)+12)%12], alt=[0,0,0,0,0,0,0];
+  const SH=[3,0,4,1,5,2,6], FL=[6,2,5,1,4,0,3];
+  for(let i=0;i<Math.abs(sig);i++){ if(sig>0) alt[SH[i]]=1; else alt[FL[i]]=-1; }
+  return {sig, alt};
+}
+
+/* ---------------------------------------------------------------------
+   keySigFor — the signature to write a key in: the major key holding the
+   most of the scale's notes (a mode gets its parent major's), ties to
+   fewer accidentals, then to the major key on the scale's own root
+   --------------------------------------------------------------------- */
+function keySigFor(root, scale){
+  const pcs=(SCALES[scale]||SCALES.major), MAJ=[0,2,4,5,7,9,11];
+  let best=0, bs=-1, ba=99, br=false;
+  for(let k=0;k<12;k++){
+    let sc=0; for(const d of pcs){ const pc=(root+d)%12; if(MAJ.some(m=>(k+m)%12===pc)) sc++; }
+    const ac=Math.abs(keySigOfMajor(k).sig), isR=k===root%12;
+    if(sc>bs || (sc===bs && (ac<ba || (ac===ba && isR && !br)))){ best=k; bs=sc; ba=ac; br=isR; }
+  }
+  return keySigOfMajor(best);
+}
+
+/* ---------------------------------------------------------------------
+   spell — writes a MIDI note in a key signature: a note of the key with
+   no accidental; otherwise a natural cancelling the signature, then a
+   sharp in a sharp key (or C) or a flat in a flat one; E♯ B♯ F♭ C♭ last.
+   Returns its staff step (C4 = 28), accidental and whether it is shown
+   --------------------------------------------------------------------- */
+function spell(midi, k){
+  const pc=((midi%12)+12)%12; let L=-1, acc=0, show=false;
+  for(let l=0;l<7;l++) if((((LETTER_PC[l]+k.alt[l])%12)+12)%12===pc){ L=l; acc=k.alt[l]; break; }
+  if(L<0){
+    const dir=k.sig>=0?1:-1; let best=1e9;
+    for(let l=0;l<7;l++) for(let a=-1;a<=1;a++){
+      if(((LETTER_PC[l]+a+12)%12)!==pc || a===k.alt[l]) continue;
+      let sc=a===0?0:(a===dir?1:2); if((a===1&&(l===2||l===6))||(a===-1&&(l===3||l===0))) sc+=3;
+      if(sc<best){ best=sc; L=l; acc=a; }
+    }
+    show=true;
+  }
+  if(L<0){ L=0; acc=0; }
+  const oct=Math.floor((midi-acc)/12)-1;
+  return {step:oct*7+L, acc, show};
+}
+
+/* ---------------------------------------------------------------------
+   chooseClef — auto: treble if every step fits it with AUTO_LEDGERS
+   ledger lines, else bass if it fits that, else the grand staff
+   --------------------------------------------------------------------- */
+function chooseClef(steps, had){
+  if(!steps.length) return had;
+  const lo=Math.min(...steps), hi=Math.max(...steps), L=2*TUNING.STAFF_AUTO_LEDGERS;
+  if(lo>=TREBLE_BOTTOM-L && hi<=TREBLE_BOTTOM+8+L) return 'treble';
+  if(lo>=BASS_BOTTOM-L && hi<=BASS_BOTTOM+8+L) return 'bass';
+  return 'grand';
+}
+
+/* ---------------------------------------------------------------------
+   drawStaff — the staff band along the bottom of the picture rect R:
+   the notes sent over the last bars (seconds when stopped) as heads in
+   their voices' colours with held lines, ledger lines, 8va/8vb past
+   STAFF_LEDGERS, accidentals, bar lines from the clock, a "now" line,
+   and the pen's ghost note as a hollow head at now
+   --------------------------------------------------------------------- */
+function drawStaff(g, R){
+  const now=S.ctx?S.ctx.currentTime:0, playing=C.playing;
+  const win = playing ? state.staff.bars*240/Math.max(20,C.bpm) : TUNING.STAFF_SECONDS;
+  const key = keySigFor(H.root, H.scale);
+  const notes = NL.filter(n=>n.t<=now && n.end>=now-win && state.voices[n.k] && state.voices[n.k].on);
+  const sp = notes.map(n=>spell(n.m, key));
+  const steps = sp.map(x=>x.step);
+  if(ghost) steps.push(spell(ghost.m, key).step);
+  let clef=state.staff.clef;
+  if(clef==='auto'){
+    const due = ST.first || (playing ? C.bar!==ST.lastBar : performance.now()-ST.lastCheck>2000);
+    if(due){ ST.shown=chooseClef(steps, ST.shown); ST.lastBar=C.bar; ST.lastCheck=performance.now(); ST.first=false; }
+    clef=ST.shown;
+  }
+  const treble=clef!=='bass', bass=clef!=='treble', LR=TUNING.STAFF_LEDGERS+1.5;
+  const spaces = (treble&&bass ? 11 : 4) + 2*LR;
+  let bandH = Math.min(R.h, Math.max(R.h*TUNING.STAFF_HEIGHT, spaces*TUNING.STAFF_MIN_SPACE*dpr));
+  const s = bandH/spaces, y0=R.y+R.h-bandH, x0=R.x, x1=R.x+R.w;
+  g.save(); g.beginPath(); g.rect(x0,y0,R.w,bandH); g.clip();
+  g.fillStyle=`rgba(0,0,0,${TUNING.STAFF_ALPHA})`; g.fillRect(x0,y0,R.w,bandH);
+  let y=y0+LR*s, tB=0, bB=0;
+  if(treble){ tB=y+4*s; y=tB; }
+  if(treble&&bass) y+=3*s;
+  if(bass){ bB=y+4*s; }
+  const yOn=(tr,step)=> tr ? tB-(step-TREBLE_BOTTOM)*s/2 : bB-(step-BASS_BOTTOM)*s/2;
+  const ink='rgba(235,235,235,.62)', inkS='rgba(235,235,235,.28)', lw=Math.max(1,s*0.09), left=x0+s*0.8;
+  g.lineWidth=lw; g.strokeStyle=ink;
+  const lines=b=>{ for(let l=0;l<5;l++){ g.beginPath(); g.moveTo(left,b-l*s); g.lineTo(x1-s*0.5,b-l*s); g.stroke(); } };
+  if(treble) lines(tB); if(bass) lines(bB);
+  if(treble&&bass){ g.beginPath(); g.moveTo(left,tB-4*s); g.lineTo(left,bB); g.stroke(); }
+  const glyph=(ch,x,yy,col,fallback)=>{
+    g.fillStyle=col; g.textBaseline='alphabetic';
+    if(musicReady){ g.font=`${4*s}px OramicBravura`; g.fillText(ch,x,yy); return g.measureText(ch).width; }
+    g.font=`600 ${2*s}px serif`; g.textBaseline='middle'; g.fillText(fallback,x,yy); return g.measureText(fallback).width;
+  };
+  let x=left+s*0.6, cw=0;
+  if(treble) cw=Math.max(cw, glyph(G_CLEF,x,yOn(true,32),ink,'G'));
+  if(bass) cw=Math.max(cw, glyph(F_CLEF,x,yOn(false,24),ink,'F'));
+  x+=cw+s*0.6;
+  const SH=[38,35,39,36,33,37,34], FLs=[34,37,33,36,32,35,31];
+  for(let i=0;i<Math.abs(key.sig);i++){
+    const st=key.sig>0?SH[i]:FLs[i], ch=key.sig>0?SHARP:FLAT, fb=key.sig>0?'♯':'♭';
+    let w=0; if(treble) w=glyph(ch,x,yOn(true,st),ink,fb); if(bass) w=glyph(ch,x,yOn(false,st-14),ink,fb);
+    x+=w+s*0.15;
+  }
+  const xL=x+s*0.8, xR=x1-s*2, xOf=t=>xR-(now-t)/win*(xR-xL);
+  const topY=treble?tB-4*s:bB-4*s, botY=bass?bB:tB;
+  g.strokeStyle=inkS; g.lineWidth=lw;
+  for(const bt of C.barT){ const bx=xOf(bt); if(bx<xL||bx>xR||!playing) continue; g.beginPath(); g.moveTo(bx,topY); g.lineTo(bx,botY); g.stroke(); }
+  g.beginPath(); g.moveTo(xR,topY-s); g.lineTo(xR,botY+s); g.stroke();
+  const rx=0.6*s, ry=0.42*s;
+  const place=step=>{ const tr=treble&&(!bass||step>=MIDDLE_C), b=tr?TREBLE_BOTTOM:BASS_BOTTOM; let o=0;
+    while(step>b+8+2*TUNING.STAFF_LEDGERS){ step-=7; o++; } while(step<b-2*TUNING.STAFF_LEDGERS){ step+=7; o--; } return {tr, step, o}; };
+  const ledgers=(hx,tr,step)=>{ const b=tr?TREBLE_BOTTOM:BASS_BOTTOM, hw=rx*1.6; g.strokeStyle=ink; g.lineWidth=lw;
+    for(let l=b+10;l<=step;l+=2){ const ly=yOn(tr,l); g.beginPath(); g.moveTo(hx-hw,ly); g.lineTo(hx+hw,ly); g.stroke(); }
+    for(let l=b-2;l>=step;l-=2){ const ly=yOn(tr,l); g.beginPath(); g.moveTo(hx-hw,ly); g.lineTo(hx+hw,ly); g.stroke(); } };
+  const head=(hx,hy,col,hollow,a)=>{ g.globalAlpha=a; g.beginPath(); g.ellipse(hx,hy,rx,ry,-0.35,0,Math.PI*2);
+    if(hollow){ g.strokeStyle=col; g.lineWidth=Math.max(1.2,s*0.16); g.stroke(); } else { g.fillStyle=col; g.fill(); g.strokeStyle='rgba(0,0,0,.75)'; g.lineWidth=1; g.stroke(); } g.globalAlpha=1; };
+  const accid=(hx,hy,acc,col)=>{ glyph(acc>0?SHARP:acc<0?FLAT:NATURAL, hx-rx-s*1.05, hy, col, acc>0?'♯':acc<0?'♭':'♮'); };
+  const taken=new Map();
+  const nudge=(key2,hx)=>{ const arr=taken.get(key2)||[]; let o=hx; for(let q=0;q<8;q++){ if(!arr.some(v=>Math.abs(v-o)<rx*1.6)) break; o+=rx*1.7; } arr.push(o); taken.set(key2,arr); return o; };
+  notes.forEach((n,i)=>{
+    const P=place(sp[i].step), hy=yOn(P.tr,P.step), col=A.disp[n.k]||'#fff';
+    const age=clamp((now-n.t)/win,0,1), a=1-0.75*age;
+    let hx=Math.max(xOf(n.t),xL); const ex=Math.min(xOf(n.end),xR);
+    if(ex>hx+rx){ g.globalAlpha=a*0.7; g.strokeStyle=col; g.lineWidth=0.22*s; g.beginPath(); g.moveTo(hx+rx*0.8,hy); g.lineTo(ex,hy); g.stroke(); g.globalAlpha=1; }
+    hx=nudge((P.tr?'t':'b')+P.step, hx);
+    ledgers(hx,P.tr,P.step); head(hx,hy,col,false,a);
+    if(sp[i].show){ g.globalAlpha=a; accid(hx,hy,sp[i].acc,col); g.globalAlpha=1; }
+    if(P.o){ g.globalAlpha=a; g.fillStyle=col; g.font=`${Math.max(9*dpr,s*0.9)}px ${getComputedStyle(document.body).getPropertyValue('--mono')||'monospace'}`; g.textBaseline='middle'; g.textAlign='center';
+      g.fillText(Math.abs(P.o)>=2?(P.o>0?'15ma':'15mb'):(P.o>0?'8va':'8vb'), hx, hy+(P.o>0?-1.6:1.6)*s); g.textAlign='start'; g.globalAlpha=1; }
+  });
+  if(ghost){
+    const gs=spell(ghost.m,key), P=place(gs.step), hy=yOn(P.tr,P.step), col=A.disp[ghost.k]||'#fff';
+    ledgers(xR,P.tr,P.step); head(xR,hy,col,true,0.95); if(gs.show) accid(xR,hy,gs.acc,col);
+  }
+  g.restore();
+}
+
+/* =====================================================================
+   PAPER AND THE PEN — paper is a blank canvas as the picture (its ground
+   picked from the last picture's brightness, or chosen); the pen draws
+   strokes (kept as vectors) on paper or, with "draw on picture", over any
+   picture. Every voice reads the strokes as part of the picture. On paper
+   the five voices take the five pen colours and the ground plays nothing
+   ===================================================================== */
+const P = { paper:document.createElement('canvas'), faded:document.createElement('canvas'), lastL:0.3,
+  comp:document.createElement('canvas'), drawing:null, undo:[], dirty:true, hover:null };
+P.pctx=P.paper.getContext('2d'); P.cctx=P.comp.getContext('2d');
+const hexRgb = h => [parseInt(h.slice(1,3),16)/255, parseInt(h.slice(3,5),16)/255, parseInt(h.slice(5,7),16)/255];
+const validStroke = st => st && Array.isArray(st.p) && st.p.length>=2 && typeof st.c==='string';
+
+/* ---------------------------------------------------------------------
+   groundName / groundRgb — the paper's plain ground: chosen, or auto
+   from the last picture's brightness (dark → black, bright → white,
+   between → warm paper); groundRgb is null off paper (no pixel is
+   left out) and for the faded-picture ground
+   --------------------------------------------------------------------- */
+function groundName(){
+  const g=state.pen.ground;
+  if(g!=='auto') return g;
+  return P.lastL<0.38 ? 'black' : P.lastL>0.66 ? 'white' : 'warm';
+}
+function groundRgb(){
+  if(SRC.kind!=='paper') return null;
+  const n=groundName(); return n==='faded' ? null : hexRgb(GROUNDS[n]);
+}
+
+/* ---------------------------------------------------------------------
+   drawPaperGround — paints the paper canvas: its ground, or the last
+   picture at 30 % on black
+   --------------------------------------------------------------------- */
+function drawPaperGround(){
+  const g=P.pctx, w=P.paper.width, h=P.paper.height; if(!w) return;
+  if(groundName()==='faded' && P.faded.width){ g.fillStyle='#000'; g.fillRect(0,0,w,h); g.globalAlpha=0.3; g.drawImage(P.faded,0,0,w,h); g.globalAlpha=1; }
+  else { g.fillStyle=GROUNDS[groundName()]||'#000'; g.fillRect(0,0,w,h); }
+}
+
+/* ---------------------------------------------------------------------
+   setSourcePaper — switches to paper: it takes the last picture's aspect
+   (PAPER_W wide), its brightness for the auto ground and a copy for the
+   faded ground
+   --------------------------------------------------------------------- */
+function setSourcePaper(){
+  const from = SRC.kind==='paper' ? null : currentPicture();
+  if(from && SRC.w){
+    P.lastL=A.feel.bright;
+    P.faded.width=Math.min(960,SRC.w); P.faded.height=Math.round(P.faded.width*SRC.h/SRC.w);
+    try{ P.faded.getContext('2d').drawImage(from,0,0,P.faded.width,P.faded.height); }catch(e){}
+  }
+  const asp = SRC.w&&SRC.h ? clamp(SRC.h/SRC.w,0.3,2) : 2/3;
+  cleanupFile();
+  P.paper.width=TUNING.PAPER_W; P.paper.height=Math.round(TUNING.PAPER_W*asp);
+  drawPaperGround();
+  SRC.kind='paper'; SRC.el=P.paper; SRC.w=P.paper.width; SRC.h=P.paper.height; SRC.scene='paper';
+  $('srcSel').value='paper'; $('srcNote').textContent='Draw on the picture with the pen (Pen panel). Each pen colour is a voice.';
+  newPick();
+}
+
+/* ---------------------------------------------------------------------
+   penShown — the pen is there on paper, or with "draw on picture" on
+   --------------------------------------------------------------------- */
+const penShown = () => SRC.kind==='paper' || state.pen.onPicture;
+
+/* ---------------------------------------------------------------------
+   penColor — the pen's colour: on paper the voice's pen colour, else the
+   colour the picture gave that voice (so the stroke reads as that voice)
+   --------------------------------------------------------------------- */
+function penColor(k){
+  if(SRC.kind==='paper') return PEN_COLORS[k];
+  const c=A.centers, f=v=>Math.round(clamp(v,0,1)*255).toString(16).padStart(2,'0');
+  return '#'+f(c[k*3])+f(c[k*3+1])+f(c[k*3+2]);
+}
+
+/* ---------------------------------------------------------------------
+   drawStrokes — every stroke onto a canvas context w × h: round caps and
+   joins, its width a share of the picture's width, its colour times its
+   brightness
+   --------------------------------------------------------------------- */
+function drawStrokes(g, w, h){
+  g.lineCap='round'; g.lineJoin='round';
+  for(const st of state.paper.strokes){
+    const c=hexRgb(st.c), b=st.b??1;
+    g.strokeStyle=`rgb(${Math.round(c[0]*b*255)},${Math.round(c[1]*b*255)},${Math.round(c[2]*b*255)})`;
+    g.fillStyle=g.strokeStyle; g.lineWidth=Math.max(1,st.w*w);
+    g.beginPath();
+    if(st.p.length===2){ g.arc(st.p[0]*w, st.p[1]*h, g.lineWidth/2, 0, 7); g.fill(); continue; }
+    g.moveTo(st.p[0]*w, st.p[1]*h);
+    for(let i=2;i<st.p.length;i+=2) g.lineTo(st.p[i]*w, st.p[i+1]*h);
+    g.stroke();
+  }
+}
+
+/* ---------------------------------------------------------------------
+   currentPicture — what is analysed and shown: the source, or, while the
+   pen is there and there are strokes (always on paper), the source with
+   the strokes drawn over it (composed at most COMPOSE_MAX_W wide)
+   --------------------------------------------------------------------- */
+function currentPicture(){
+  if(!SRC.el) return null;
+  if(!penShown() || (!state.paper.strokes.length && SRC.kind!=='paper')) return SRC.el;
+  const w=Math.min(TUNING.COMPOSE_MAX_W, SRC.w||1), h=Math.round(w*(SRC.h||1)/(SRC.w||1));
+  if(P.comp.width!==w || P.comp.height!==h){ P.comp.width=w; P.comp.height=h; }
+  try{ P.cctx.drawImage(SRC.el,0,0,w,h); }catch(e){}
+  drawStrokes(P.cctx, w, h);
+  return P.comp;
+}
+
+/* ---------------------------------------------------------------------
+   snapPitchY — snap to notes: a picture height moved to where the pen
+   voice's nearest in-key note sits in its range (feel shift included)
+   --------------------------------------------------------------------- */
+function snapPitchY(k, cy){
+  const v=state.voices[k], span=Math.max(1,v.high-v.low), f=feelShift();
+  const m=v.low+(1-cy)*span+f, q=quantize(Math.round(m));
+  return clamp(1-((q-f)-v.low)/span, 0, 1);
+}
+
+/* ---------------------------------------------------------------------
+   penPoint — a pointer event as picture coordinates (0..1), or null off
+   the picture; snap to notes moves its height
+   --------------------------------------------------------------------- */
+function penPoint(e){
+  const r=view.getBoundingClientRect(), R=fitRect();
+  const px=(e.clientX-r.left)*dpr, py=(e.clientY-r.top)*dpr;
+  let u=(px-R.x)/R.w, v=(py-R.y)/R.h;
+  if(u<0||u>1||v<0||v>1) return null;
+  if(state.pen.tool==='pen' && state.pen.snapNotes) v=snapPitchY(state.pen.voice, v);
+  return [u, v];
+}
+
+/* ---------------------------------------------------------------------
+   pushUndo / undoStroke — Cmd/Ctrl-Z takes back the last drawing change
+   --------------------------------------------------------------------- */
+function pushUndo(){ P.undo.push(JSON.stringify(state.paper.strokes)); if(P.undo.length>60) P.undo.shift(); }
+function undoStroke(){ if(!P.undo.length){ toast('Nothing to undo'); return; } state.paper.strokes=JSON.parse(P.undo.pop()); toast('Undone'); updatePens(); }
+
+/* ---------------------------------------------------------------------
+   eraseAt — removes every stroke that passes within ERASE_R of p
+   --------------------------------------------------------------------- */
+function eraseAt(p){
+  const asp=(SRC.h||1)/(SRC.w||1), R2=TUNING.ERASE_R;
+  const dist=(ax,ay,bx,by)=>{ ay*=asp; by*=asp; const px=p[0], py=p[1]*asp, dx=bx-ax, dy=by-ay, L2=dx*dx+dy*dy;
+    const t=L2>1e-12?clamp(((px-ax)*dx+(py-ay)*dy)/L2,0,1):0; return Math.hypot(px-(ax+dx*t), py-(ay+dy*t)); };
+  const before=state.paper.strokes.length;
+  const keep=state.paper.strokes.filter(st=>{ for(let i=0;i<st.p.length-2||i===0;i+=2){ const j=Math.min(i+2,st.p.length-2);
+    if(dist(st.p[i],st.p[i+1],st.p[j],st.p[j+1])<=R2+st.w/2) return false; if(st.p.length===2) break; } return true; });
+  if(keep.length!==before){ pushUndo(); state.paper.strokes=keep; updatePens(); }
+}
+
+/* ---------------------------------------------------------------------
+   penDown / penMove / penUp — drawing on the stage: down starts a stroke
+   (its first point moved onto a scan step with snap to beats), moving
+   adds points every PEN_STEP, up ends it; the eraser erases while down.
+   Hovering sets the ghost note shown on the staff
+   --------------------------------------------------------------------- */
+function penDown(e){
+  if(!penShown() || !SRC.el) return;
+  const p=penPoint(e); if(!p) return;
+  e.preventDefault(); view.setPointerCapture(e.pointerId);
+  if(state.pen.tool==='eraser'){ P.drawing='erase'; eraseAt(p); return; }
+  if(state.pen.snapBeats){ const N=16*state.clock.barsPerSweep; p[0]=(Math.floor(p[0]*N)+0.5)/N; }
+  pushUndo();
+  const k=state.pen.voice;
+  state.paper.strokes.push({p:[+p[0].toFixed(4), +p[1].toFixed(4)], c:penColor(k), w:state.pen.width, b:state.pen.bright, v:k});
+  P.drawing='pen'; updatePens();
+}
+function penMove(e){
+  if(!penShown()){ ghost=null; return; }
+  const p=penPoint(e); P.hover=p;
+  if(p && state.pen.tool==='pen'){ const k=state.pen.voice; ghost={k, m:outMidi(k, pitchFor(state.voices[k], p[1]))}; } else ghost=null;
+  if(!P.drawing || !p) return;
+  if(P.drawing==='erase'){ eraseAt(p); return; }
+  const st=state.paper.strokes[state.paper.strokes.length-1], n=st.p.length, asp=(SRC.h||1)/(SRC.w||1);
+  if(Math.hypot(p[0]-st.p[n-2], (p[1]-st.p[n-1])*asp) < TUNING.PEN_STEP) return;
+  st.p.push(+p[0].toFixed(4), +p[1].toFixed(4));
+}
+function penUp(){ P.drawing=null; }
+
+/* ---------------------------------------------------------------------
+   updatePens — the pen panel: swatch colours, which is chosen, the
+   stroke count, and the stage's drawing cursor
+   --------------------------------------------------------------------- */
+function updatePens(){
+  for(let k=0;k<K;k++){ const b=$('pen'+k); if(!b) continue; b.style.background=penColor(k); b.setAttribute('aria-pressed', state.pen.voice===k?'true':'false'); }
+  const n=$('penCount'); if(n) n.textContent=`${state.paper.strokes.length} stroke${state.paper.strokes.length===1?'':'s'}`;
+  document.body.classList.toggle('penmode', penShown());
+  const gr=$('groundRow'); if(gr) gr.style.display = SRC.kind==='paper' ? '' : 'none';
+  const op=$('onPicRow'); if(op) op.style.display = SRC.kind==='paper' ? 'none' : '';
+}
+
+/* =====================================================================
+   RENDER — the stage: picture (contain-fit), segment outlines, scan line
+   with read ticks, note sparks; HUD and top-bar readouts
+   ===================================================================== */
+const view=$('view'), vctx=view.getContext('2d');
+let PIC=null;   // the picture this frame (the source, or it with the pen's strokes)
+let viewW=0, viewH=0, dpr=1, lastAn=0, fpsAcc=0, fpsN=0, fpsT=0, fpsShow=0, notesEma=0, lastUi=0, lastFrameT=0;
+
+/* ---------------------------------------------------------------------
+   resizeView — keeps the canvas at device-pixel resolution
+   --------------------------------------------------------------------- */
+function resizeView(){
+  const r=$('stage').getBoundingClientRect(); dpr=Math.min(2, window.devicePixelRatio||1);
+  viewW=Math.max(1,Math.round(r.width*dpr)); viewH=Math.max(1,Math.round(r.height*dpr));
+  view.width=viewW; view.height=viewH;
+}
+const stageRO = new ResizeObserver(resizeView); stageRO.observe($('stage'));
+
+/* ---------------------------------------------------------------------
+   fitRect — where the picture sits on the stage (contain)
+   --------------------------------------------------------------------- */
+function fitRect(){
+  // HUD view: the picture keeps clear of the corner readouts (a band above
+  // and below, a margin each side), so nothing is drawn under them.
+  const hud = viewIdx===1, mt=hud?TUNING.HUD_INSET_TOP*dpr:0, mb=hud?TUNING.HUD_INSET_BOTTOM*dpr:0, ms=hud?TUNING.HUD_INSET_SIDE*dpr:0;
+  const aw=Math.max(1,viewW-2*ms), ah=Math.max(1,viewH-mt-mb);
+  const sa=(SRC.w||4)/(SRC.h||3), va=aw/ah;
+  let w,h; if(sa>va){ w=aw; h=w/sa; } else { h=ah; w=h*sa; }
+  return {x:ms+(aw-w)/2, y:mt+(ah-h)/2, w, h};
+}
+
+/* ---------------------------------------------------------------------
+   frame — the animation loop: update demo, run analysis at its rate cap,
+   draw the stage, refresh readouts ~10×/s
+   --------------------------------------------------------------------- */
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt=(now-lastFrameT)/1000; lastFrameT=now;
+  fpsAcc+=dt; fpsN++; if(now-fpsT>500){ fpsShow=fpsN/Math.max(1e-3,fpsAcc); fpsAcc=0; fpsN=0; fpsT=now; }
+  if(SRC.kind==='demo') drawDemo(now/1000);
+  PIC = currentPicture();
+  if(PIC && now-lastAn >= 1000/(isTouch ? TUNING.ANALYSIS_FPS_TOUCH : TUNING.ANALYSIS_FPS)){ lastAn=now; analyse(PIC, SRC.w, SRC.h); }
+  draw();
+  const at=S.ctx?S.ctx.currentTime:0;
+  let sounding=0; for(const [s,e] of C.noteSpans) if(at>=s && at<e) sounding++;
+  for(let i=0;i<K;i++) if(S.drawn[i] && S.drawn[i].level>0.01 && C.playing) sounding++;
+  const a=1-Math.exp(-Math.max(dt,0.001)/TUNING.NOTES_SMOOTH); notesEma+=(sounding-notesEma)*a;
+  if(now-lastUi>100){ lastUi=now; updateReadouts(); }
+}
+
+/* ---------------------------------------------------------------------
+   draw — paints the stage for the current view mode
+   --------------------------------------------------------------------- */
+function draw(){
+  const g=vctx;
+  g.fillStyle='#000'; g.fillRect(0,0,viewW,viewH);
+  if(!SRC.el) return;
+  const R=fitRect();
+  const pictureOnly = viewIdx===2;
+  g.globalAlpha = (!pictureOnly && state.view.overlays) ? 0.78 : 1;
+  try{ g.drawImage(PIC||SRC.el, R.x, R.y, R.w, R.h); }catch(e){}
+  g.globalAlpha=1;
+  drawPenMarks(g, R);
+  if(state.view.staff) drawStaff(g, R);
+  if(pictureOnly || !state.view.overlays || !A.ready) return;
+  g.imageSmoothingEnabled=true; g.imageSmoothingQuality='high'; g.globalAlpha=0.9; g.drawImage(A.ov, R.x, R.y, R.w, R.h); g.globalAlpha=1;
+
+  const at=S.ctx?S.ctx.currentTime:0;
+  // scan line
+  if(C.playing && C.marks.length){
+    let m=null; for(let i=C.marks.length-1;i>=0;i--) if(C.marks[i].t<=at){ m=C.marks[i]; break; }
+    if(m){
+      const fx=m.x + m.w*clamp((at-m.t)/m.sd,0,1), X=R.x+fx*R.w;
+      const gr=g.createLinearGradient(X-18*dpr,0,X+18*dpr,0); gr.addColorStop(0,'rgba(255,90,54,0)'); gr.addColorStop(0.5,'rgba(255,90,54,.28)'); gr.addColorStop(1,'rgba(255,90,54,0)');
+      g.fillStyle=gr; g.fillRect(X-18*dpr, R.y, 36*dpr, R.h);
+      g.fillStyle='#ff5a36'; g.fillRect(X-dpr, R.y, 2*dpr, R.h);
+      for(let k=0;k<K;k++){ if(!state.voices[k].on) continue; g.fillStyle=A.disp[k]||'#fff';
+        for(const r of m.col[k]) g.fillRect(X+5*dpr, R.y+r.y0/A.h*R.h, 4*dpr, (r.y1-r.y0+1)/A.h*R.h); }
+    }
+  }
+  // sparks
+  const life=TUNING.SPARK_LIFE;
+  for(const s of C.sparks){
+    const age=at-s.t; if(age<0 || age>life) continue;
+    const p=age/life, X=R.x+s.x*R.w, Y=R.y+s.y*R.h, col=A.disp[s.k]||'#fff';
+    g.globalAlpha=(1-p)*(s.small?0.6:0.95); g.strokeStyle=col; g.fillStyle=col; g.lineWidth=1.5*dpr;
+    const rad=(s.small?2:4+10*s.vel+18*p)*dpr;
+    g.beginPath(); g.arc(X,Y,rad,0,7); s.small?g.fill():g.stroke();
+    if(!s.small && p<0.25){ g.beginPath(); g.arc(X,Y,2.5*dpr,0,7); g.fill(); }
+  }
+  g.globalAlpha=1;
+}
+
+/* ---------------------------------------------------------------------
+   drawPenMarks — with the pen there: snap-to-notes ticks along the left
+   edge (where the pen voice's notes sit) and the pen's outline or the
+   eraser's reach under the pointer
+   --------------------------------------------------------------------- */
+function drawPenMarks(g, R){
+  if(!penShown() || !P.hover) return;
+  const k=state.pen.voice, v=state.voices[k];
+  if(state.pen.tool==='pen' && state.pen.snapNotes){
+    g.fillStyle='rgba(255,255,255,.5)'; const seen=new Set();
+    for(let m=v.low;m<=v.high;m++){ const q=quantize(m); if(seen.has(q)) continue; seen.add(q);
+      const cy=snapPitchY(k, 1-(q-feelShift()-v.low)/Math.max(1,v.high-v.low)); g.fillRect(R.x, R.y+cy*R.h-0.5*dpr, 7*dpr, dpr); }
+  }
+  const X=R.x+P.hover[0]*R.w, Y=R.y+P.hover[1]*R.h;
+  g.lineWidth=1.5*dpr; g.strokeStyle= state.pen.tool==='eraser' ? 'rgba(255,255,255,.8)' : (A.disp[k]||'#fff');
+  g.beginPath(); g.arc(X, Y, state.pen.tool==='eraser' ? TUNING.ERASE_R*R.w : Math.max(2*dpr, state.pen.width*R.w/2), 0, 7); g.stroke();
+}
+
+/* ---------------------------------------------------------------------
+   updateReadouts — top bar, HUD corners and voice role labels
+   --------------------------------------------------------------------- */
+const STYLE_NAMES={none:'free', canon:'canon', glass:'Glass'};
+const DIV_NAMES={6:'1/8', 4:'1/8 triplets', 3:'1/16'};
+function updateReadouts(){
+  updatePalette();
+  { const el=$('pSaveSrc'), n=sourceName(), t=n?`Save as “${n}”`:'Save as source name'; if(el && el.textContent!==t) el.textContent=t; }
+  const beat=Math.floor((C.step%16)/4)+1, bar=C.bar+1;
+  const keyStr = H.notes.length ? `${NOTE_NAMES[H.root]} ${H.scale}` : '—';
+  const notes=Math.round(notesEma);
+  $('rBar').textContent=C.playing?`${bar}.${beat}`:'—';
+  $('rBpm').textContent=Math.round(C.playing?C.bpm:state.clock.bpm);
+  $('rKey').textContent=keyStr; $('rKeySrc').textContent= state.harmony.affect ? (C.affectName?`key · ${C.affectName}`:'key · affect') : 'key';
+  $('rStyle').textContent=STYLE_NAMES[state.style.kind]+(state.style.kind==='glass'&&C.playing?` ${DIV_NAMES[C.glassDiv]}`:'');
+  $('rNotes').textContent=notes; $('rFps').textContent=Math.round(fpsShow);
+  $('rOct').textContent = state.octave>0 ? '+'+state.octave : String(state.octave);
+  for(let i=0;i<K;i++){
+    const r=C.roles[i], lead=C.leader===i && state.style.kind!=='none';
+    const label = !state.voices[i].on ? 'off' : A.area[i]<minArea() ? 'colour missing' : lead ? 'leads' : r==='arp' ? 'arpeggio' : r==='rest' ? 'resting' : r[0]==='f' ? `follows ${+r.slice(1)+1}` : `${Math.round(A.area[i]*100)}% of frame`;
+    const el=$('role'+i); if(el.textContent!==label) el.textContent=label;
+  }
+  if(viewIdx===1){
+    const lc = C.leader>=0 ? `<span style="color:${A.disp[C.leader]}">■</span> voice ${C.leader+1}` : '—';
+    $('hTL').innerHTML=`<b>${keyStr}</b><br><span>${state.harmony.affect?'affect '+(C.affectName||''):'manual key'}</span>`;
+    $('hTR').innerHTML=`<b>${STYLE_NAMES[state.style.kind]}</b><br><span>lead</span> ${lc}`;
+    $('hBL').innerHTML=`<b>${C.playing?bar+'.'+beat:'stopped'}</b> <span>bar</span><br>${Math.round(C.bpm)} <span>bpm ·</span> ${notes} <span>notes</span>`;
+    const mt=(n,v)=>`<span>${n}</span> <span class="meter"><i style="width:${Math.round(clamp(v,0,1)*100)}%"></i></span>`;
+    $('hBR').innerHTML=`${mt('warmth',0.5+A.feel.warm)}<br>${mt('brightness',A.feel.bright)}<br>${mt('colourfulness',A.feel.colorful)}`;
+  }
+}
+
+/* ---------------------------------------------------------------------
+   updateSwatches — paints each voice's picture colour
+   --------------------------------------------------------------------- */
+function updateSwatches(){
+  for(let k=0;k<K;k++){ const el=$('sw'+k); if(el && A.disp[k]){ el.style.background=A.disp[k]; el.style.setProperty('--glow', state.voices[k].on?A.disp[k]:'transparent'); } }
+  updatePens(); updatePalette();
+}
+
+/* ---------------------------------------------------------------------
+   updatePalette — the list under Re-pick colours: each picked colour
+   (darkest first, one per voice) with its voice, hex value and how much
+   of the frame it covers now, plus a Solo button (the same solo as on
+   the voice's own panel). A voice that is off, or silenced because
+   another voice is soloed, is dimmed
+   --------------------------------------------------------------------- */
+function updatePalette(){
+  const el=$('palList'); if(!el || !A.ready) return;
+  if(!el.children.length){
+    el.innerHTML=[...Array(K)].map((_,k)=>`<div class="palrow"><button type="button" data-pal="${k}" aria-pressed="true"><i></i><b>Voice ${k+1}</b><span class="hx"></span><span class="pc"></span><em></em></button><button type="button" class="tog palsolo" data-palsolo="${k}" aria-pressed="false" aria-label="Solo voice ${k+1}">Solo</button></div>`).join('');
+    el.addEventListener('click', e=>{
+      const sb=e.target.closest('[data-palsolo]');
+      if(sb){ const k=+sb.dataset.palsolo, v=state.voices[k]; v.solo=!v.solo; if(v.solo) v.on=true; syncUI(); toast(`Voice ${k+1} solo ${v.solo?'on':'off'}`); return; }
+      const b=e.target.closest('[data-pal]'); if(!b) return;
+      const v=state.voices[+b.dataset.pal]; v.on=!v.on; syncUI(); toast(`Voice ${+b.dataset.pal+1} ${v.on?'on':'off'}`); });
+  }
+  const c=A.centers, hx=v=>Math.round(clamp(v,0,1)*255).toString(16).padStart(2,'0');
+  for(let k=0;k<K;k++){
+    const row=el.children[k], b=row.children[0], sb=row.children[1], vo=state.voices[k], on=vo.on, hex='#'+hx(c[k*3])+hx(c[k*3+1])+hx(c[k*3+2]), pct=Math.round((A.area[k]||0)*100);
+    b.setAttribute('aria-pressed', on?'true':'false');
+    const muted = on && !heard(k);
+    b.classList.toggle('muted', muted);
+    sb.setAttribute('aria-pressed', vo.solo?'true':'false');
+    b.title=`Voice ${k+1} (${hex}) is ${on?'on':'off'}: tap to turn it ${on?'off':'on'} (or key ${k+1})`;
+    b.children[0].style.background=A.disp[k]||hex; b.children[0].style.borderColor=A.disp[k]||hex;
+    b.children[2].textContent=hex; b.children[3].textContent=(pct<1&&A.area[k]>0?'<1':pct)+'%'; b.children[4].textContent=!on?'off':vo.solo&&anySolo()?'solo':muted?'muted':'on';
+  }
+}
+
+/* =====================================================================
+   GUI — panels built from small control templates bound to state paths
+   ===================================================================== */
+const FMT = {
+  n:v=>String(v), bpm:v=>`${v}`, pct:v=>`${Math.round(v*100)}%`, bars:v=>`${v} bar${v>1?'s':''}`,
+  beats:v=>`${v} beat${v>1?'s':''}`, midi:v=>`${mname(v)} · ${Math.round(mtof(v))} Hz`, n3:v=>Number(v).toFixed(3),
+  hue:v=>v>=180?'all':`±${v}°`
+};
+const rng=(label,path,min,max,step,fmt='n')=>`<label class="ctl"><span class="cl">${label}</span><input type="range" data-path="${path}" min="${min}" max="${max}" step="${step}"><output data-out="${path}" data-fmt="${fmt}"></output></label>`;
+const sel=(label,path,opts,num)=>`<label class="ctl"><span class="cl">${label}</span><select data-path="${path}"${num?' data-num':''}>${opts.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select></label>`;
+const tog=(label,path)=>`<button type="button" class="tog" data-path="${path}" aria-pressed="false">${label}</button>`;
+
+/* ---------------------------------------------------------------------
+   buildGUI — writes the clock, style, mix and voice panels
+   --------------------------------------------------------------------- */
+function buildGUI(){
+  $('clockPb').innerHTML =
+    rng('Tempo','clock.bpm',40,180,1,'bpm') + rng('Swing','clock.swing',0,0.5,0.01,'pct') + rng('Humanize','clock.humanize',0,1,0.01,'pct') +
+    sel('Sweep','clock.barsPerSweep',[[1,'1 bar'],[2,'2 bars'],[4,'4 bars'],[8,'8 bars'],[16,'16 bars']],true) +
+    `<div class="row">${tog('Affect','harmony.affect')}${tog('Feel → playing','feel.on')}${tog('Drawn in key','harmony.drawnInKey')}</div>` +
+    `<p class="note">Affect: the frame's dominant colour sets key and mode each bar. Feel: warmth → register, brightness → tempo, colourfulness → note length.</p>` +
+    sel('Root','harmony.root',NOTE_NAMES.map((n,i)=>[i,n]),true) + sel('Scale','harmony.scale',Object.keys(SCALES).map(s=>[s,s]));
+  $('stylePb').innerHTML =
+    sel('Style','style.kind',[['none','Free — each voice reads its colour'],['canon','Canon'],['glass','Glass']]) +
+    sel('Canon delay','style.canonDelay',[[1,'1 beat'],[2,'2 beats'],[4,'1 bar'],[8,'2 bars']],true) +
+    sel('Interval','style.canonInterval',[[0,'unison'],[2,'third'],[3,'fourth'],[4,'fifth'],[7,'octave']],true) +
+    sel('Glass hold','style.glassMaxHold',[[1,'up to 1 bar'],[2,'up to 2 bars'],[4,'up to 4 bars'],[8,'up to 8 bars']],true) +
+    `<p class="note">The most striking colour leads. Canon: more distinct colours → more followers; a follower rests where its colour is missing. Glass: the others arpeggio the leader's chord.</p>`;
+  $('mixPb').innerHTML = rng('Master','mix.master',0,1,0.01,'pct') + rng('Reverb','mix.reverb',0,1,0.01,'pct');
+  $('penPb').innerHTML =
+    `<div class="row" id="onPicRow">${tog('Draw on picture','pen.onPicture')}</div>` +
+    `<div id="groundRow">${sel('Ground','pen.ground',[['auto','auto — from the last picture'],['black','black'],['white','white'],['warm','warm paper'],['faded','last picture, faded']])}</div>` +
+    `<div class="row"><button type="button" class="tog" id="toolPen" aria-pressed="true">Pen</button><button type="button" class="tog" id="toolEraser" aria-pressed="false">Eraser</button></div>` +
+    `<div class="pens" role="group" aria-label="Pen colour: which voice the stroke plays">${[...Array(K)].map((_,k)=>`<button type="button" class="pen" id="pen${k}" data-pen="${k}" aria-label="Voice ${k+1}'s colour" title="Voice ${k+1}"></button>`).join('')}</div>` +
+    rng('Width','pen.width',0.012,0.06,0.001,'n3') + rng('Brightness','pen.bright',0.5,1,0.01,'pct') +
+    `<div class="row">${tog('Snap to notes','pen.snapNotes')}${tog('Snap to beats','pen.snapBeats')}</div>` +
+    `<div class="row"><button class="btn" type="button" id="penUndo">Undo</button><button class="btn" type="button" id="penClear">Clear</button><span class="note" id="penCount" style="align-self:center"></span></div>` +
+    `<p class="note">Draw on the picture. Each colour is a voice: height is pitch, as for everything else it reads. Snap to notes keeps a line on the pen voice's notes; snap to beats starts a stroke on a scan step. On paper the ground plays nothing. Cmd/Ctrl-Z undoes.</p>`;
+  $('staffPb').innerHTML =
+    `<div class="row">${tog('Show staff','view.staff')}</div>` +
+    sel('Clef','staff.clef',[['auto','auto'],['grand','grand staff'],['treble','treble'],['bass','bass']]) +
+    sel('History','staff.bars',[[1,'1 bar'],[2,'2 bars'],[4,'4 bars'],[8,'8 bars']],true) +
+    `<p class="note">The notes the voices play, heads in their colours, scrolling left. Auto clef: treble or bass while everything fits one, else the grand staff (K).</p>`;
+  let vh='';
+  for(let i=0;i<K;i++){
+    vh+=`<div class="voice" id="voice${i}">
+      <div class="vh"><span class="sw" id="sw${i}"></span><span class="vn">Voice ${i+1}</span><span class="vrole" id="role${i}"></span>${tog('Solo',`voices.${i}.solo`)}${tog('Oct',`voices.${i}.followOct`)}${tog('On',`voices.${i}.on`)}</div>
+      <div class="vrow">
+        <select data-path="voices.${i}.mode" aria-label="Voice ${i+1} mode"><option value="notes">notes</option><option value="drawn">drawn</option></select>
+        <select data-path="voices.${i}.timbre" aria-label="Voice ${i+1} timbre">${TIMBRES.map(t=>`<option>${t}</option>`).join('')}</select>
+        <select data-path="voices.${i}.rate" aria-label="Voice ${i+1} rate">${Object.keys(RATES).map(r=>`<option>${r}</option>`).join('')}</select>
+      </div>
+      ${rng('Low','voices.'+i+'.low',24,96,1,'midi')}${rng('High','voices.'+i+'.high',30,108,1,'midi')}
+      ${rng('Level','voices.'+i+'.level',0,1,0.01,'pct')}${rng('Hue width','voices.'+i+'.hueWidth',5,180,5,'hue')}${rng('Note length','voices.'+i+'.len',0.1,2,0.05,'pct')}
+      <div class="row">${tog('Hold — sustain while the shape runs',`voices.${i}.hold`)}</div>
+      ${sel('Polyphony','voices.'+i+'.poly',[[1,'1'],[2,'2'],[3,'3'],[4,'4']],true)}
+    </div>`;
+  }
+  $('voicesPb').innerHTML = vh + `<p class="note">Each voice plays one picture colour (darkest → voice 1). Height → pitch, size → loudness, outlines → brightness, position → pan. Drawn = one gliding Oramics tone. Hue width narrows which shades count as the voice's colour (all = every pixel nearest it). Solo: only soloed voices sound. Note length: 100% is the normal length; lower is staccato, higher overlaps (no effect on drawn voices). Hold (notes mode): a shape sounds as one note for as long as it runs, so a flat line is a sustained tone instead of a note on every rate step; Note length doesn't apply to held notes; on a sloped line each note lasts only while the line stays at its height.</p>`;
+}
+
+/* ---------------------------------------------------------------------
+   getPath / setPath — read and write state by "a.b.c" path
+   --------------------------------------------------------------------- */
+const getPath = p => p.split('.').reduce((o,k)=>o==null?o:o[k], state);
+function setPath(p,v){ const ks=p.split('.'); let o=state; for(let i=0;i<ks.length-1;i++) o=o[ks[i]]; o[ks[ks.length-1]]=v; }
+
+/* ---------------------------------------------------------------------
+   syncUI — pushes the whole state into every bound control
+   --------------------------------------------------------------------- */
+function syncUI(){
+  document.querySelectorAll('[data-path]').forEach(el=>{
+    const v=getPath(el.dataset.path);
+    if(el.classList.contains('tog')) el.setAttribute('aria-pressed', v?'true':'false');
+    else el.value=String(v);
+  });
+  document.querySelectorAll('output[data-out]').forEach(o=>{ o.textContent=FMT[o.dataset.fmt](getPath(o.dataset.out)); });
+  for(let i=0;i<K;i++) $('voice'+i).classList.toggle('off', !state.voices[i].on || !heard(i));
+  updateSwatches(); applyMix(); updatePens();
+  const tp=$('toolPen'), te=$('toolEraser'); if(tp){ tp.setAttribute('aria-pressed', state.pen.tool==='pen'?'true':'false'); te.setAttribute('aria-pressed', state.pen.tool==='eraser'?'true':'false'); }
+}
+
+/* ---------------------------------------------------------------------
+   onControl — one handler for every bound control; keeps each voice's
+   low/high at least a fifth apart
+   --------------------------------------------------------------------- */
+function onControl(el){
+  const p=el.dataset.path; let v;
+  if(el.classList.contains('tog')) v=!getPath(p);
+  else if(el.type==='range' || el.hasAttribute('data-num')) v=Number(el.value);
+  else v=el.value;
+  setPath(p,v);
+  const m=/^voices\.(\d)\.(low|high)$/.exec(p);
+  if(m){ const vo=state.voices[+m[1]]; if(m[2]==='low' && vo.high<vo.low+7) vo.high=Math.min(108,vo.low+7); if(m[2]==='high' && vo.low>vo.high-7) vo.low=Math.max(24,vo.high-7); }
+  if(p==='pen.ground'){ drawPaperGround(); A.fresh=true; }
+  if(p==='staff.clef') ST.first=true;
+  if(p==='harmony.root'||p==='harmony.scale'||p==='harmony.affect'){ if(!state.harmony.affect) setKey(state.harmony.root, state.harmony.scale,''); }
+  syncUI();
+}
+
+/* =====================================================================
+   PRESETS & SESSION — built-ins, user presets and the 30 s autosave in
+   this browser's storage (wrapped: storage can be missing), JSON
+   export/import through the text box
+   ===================================================================== */
+const LS_PRE='oramic.web.presets', LS_SES='oramic.web.session';
+const lsGet=k=>{ try{ return JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ return null; } };
+const lsSet=(k,v)=>{ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } };
+
+/* ---------------------------------------------------------------------
+   settingsOf / applySettings — the preset payload (everything except the
+   picture) and merging one back over the defaults
+   --------------------------------------------------------------------- */
+const settingsOf = () => JSON.parse(JSON.stringify({clock:state.clock, harmony:state.harmony, style:state.style, feel:state.feel, mix:state.mix, view:state.view,
+  octave:state.octave, staff:state.staff, pen:state.pen, paper:state.paper, voices:state.voices}));
+function applySettings(o){
+  const d=defaultState(); o=o||{};
+  for(const key of ['clock','harmony','style','feel','mix','view','staff','pen']) d[key]={...d[key], ...(o[key]||{})};
+  d.voices=d.voices.map((v,i)=>({...v, ...((o.voices||[])[i]||{}), solo:false}));
+  d.octave=clamp(Math.round(+o.octave||0), -TUNING.OCTAVE_MAX, TUNING.OCTAVE_MAX);
+  d.paper={strokes: (o.paper && Array.isArray(o.paper.strokes)) ? o.paper.strokes.filter(validStroke) : []};
+  state=d; C.glassHoldEnd=0; P.undo=[]; P.dirty=true; drawPaperGround(); syncUI();
+}
+
+/* ---------------------------------------------------------------------
+   refreshPresetList — fills the preset menu (built-in, then yours)
+   --------------------------------------------------------------------- */
+function refreshPresetList(selectName){
+  const user=lsGet(LS_PRE)||{}, s=$('presetSel');
+  s.innerHTML = `<optgroup label="Built-in">${Object.keys(BUILTIN).map(n=>`<option value="b:${n}">${n}</option>`).join('')}</optgroup>` +
+    (Object.keys(user).length?`<optgroup label="Yours">${Object.keys(user).map(n=>`<option value="u:${n.replace(/"/g,'&quot;')}"></option>`).join('')}</optgroup>`:'');
+  // names set via textContent (user text)
+  s.querySelectorAll('option[value^="u:"]').forEach(o=>o.textContent=o.value.slice(2));
+  if(selectName) s.value=selectName;
+}
+
+/* ---------------------------------------------------------------------
+   toast — brief in-page status message
+   --------------------------------------------------------------------- */
+let toastT=0;
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(toastT); toastT=setTimeout(()=>t.classList.remove('on'),1800); }
+
+/* ---------------------------------------------------------------------
+   saveSession / loadSession — whole settings plus picture choice and
+   panel folds; the picture itself can't be stored, demos can
+   --------------------------------------------------------------------- */
+function saveSession(quiet){
+  const folds=[...document.querySelectorAll('.ph')].map(b=>b.getAttribute('aria-expanded'));
+  const ok=lsSet(LS_SES, {settings:settingsOf(), scene:SRC.kind==='demo'||SRC.kind==='paper'?SRC.scene:null, folds, saved:Date.now()});
+  if(!quiet) toast(ok?'State saved':'This browser is not allowing storage');
+}
+function loadSession(quiet){
+  const s=lsGet(LS_SES); if(!s){ if(!quiet) toast('No saved state yet'); return false; }
+  applySettings(s.settings);
+  if(s.folds) document.querySelectorAll('.ph').forEach((b,i)=>{ if(s.folds[i]) b.setAttribute('aria-expanded', s.folds[i]); });
+  if(s.scene==='paper' && SRC.kind!=='paper') setSourcePaper();
+  else if(s.scene && s.scene!=='paper' && SRC.kind==='demo' && s.scene!==SRC.scene) setSourceDemo(s.scene);
+  if(!quiet) toast('Last state loaded');
+  return true;
+}
+
+/* =====================================================================
+   VIEWS, PLAY STATE, EVENTS
+   ===================================================================== */
+const VIEW_NAMES=['controls','HUD','picture only'];
+let viewIdx=0;
+/* ---------------------------------------------------------------------
+   cycleView — G: controls → HUD → picture only
+   --------------------------------------------------------------------- */
+function cycleView(){ viewIdx=(viewIdx+1)%3; document.body.className='v'+viewIdx+(penShown()?' penmode':''); toast(`View: ${VIEW_NAMES[viewIdx]}`); requestAnimationFrame(resizeView); }
+/* ---------------------------------------------------------------------
+   syncPlay — play button label/state
+   --------------------------------------------------------------------- */
+function syncPlay(){ const b=$('playBtn'); b.textContent=C.playing?'Stop':'Play'; b.setAttribute('aria-pressed', C.playing?'true':'false'); }
+/* ---------------------------------------------------------------------
+   togglePlay — Space / play button; first use also hides the start card
+   --------------------------------------------------------------------- */
+function togglePlay(){ $('startOv').style.display='none'; C.playing?stopClock():startClock(); }
+/* ---------------------------------------------------------------------
+   setOctave — the octave shift (top bar, keys , and .): every voice that
+   follows it sounds this many octaves up or down; held notes keep theirs
+   --------------------------------------------------------------------- */
+function setOctave(o){
+  o=clamp(o,-TUNING.OCTAVE_MAX,TUNING.OCTAVE_MAX); if(o===state.octave) return;
+  state.octave=o; updateReadouts(); toast(`Octave ${o>0?'+'+o:o}`);
+}
+
+/* ---------------------------------------------------------------------
+   bindEvents — controls, panels, files, drag-drop, keys, presets
+   --------------------------------------------------------------------- */
+function bindEvents(){
+  document.addEventListener('input', e=>{ if(e.target.dataset && e.target.dataset.path && e.target.type==='range') onControl(e.target); });
+  document.addEventListener('change', e=>{ if(e.target.dataset && e.target.dataset.path && e.target.tagName==='SELECT') onControl(e.target); });
+  document.addEventListener('click', e=>{ const t=e.target.closest('.tog[data-path]'); if(t) onControl(t);
+    const ph=e.target.closest('.ph'); if(ph) ph.setAttribute('aria-expanded', ph.getAttribute('aria-expanded')==='true'?'false':'true'); });
+  $('startBtn').onclick=()=>{ $('startOv').style.display='none'; startClock(); };
+  // iPhone: a tap anywhere starts sound again after an interruption
+  const relock=()=>{ if(S.ctx && (needUnlock || S.ctx.state!=='running')) unlockAudio();
+    if(SRC.vid && SRC.vid.paused){ const q=SRC.vid.play(); if(q&&q.catch) q.catch(()=>{}); } };
+  document.addEventListener('pointerdown', relock, true);
+  document.addEventListener('touchend', relock, true);
+  document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && S.ctx && S.ctx.state!=='running') needUnlock=true; });
+  $('playBtn').onclick=togglePlay;
+  $('viewBtn').onclick=cycleView;
+  $('repick').onclick=()=>{ A.fresh=true; toast('Colours re-picked'); };
+  $('fileBtn').addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); $('fileIn').click(); } });
+  $('srcSel').onchange=e=>{ const v=e.target.value; if(v==='file'){ try{ $('fileIn').click(); }catch(err){} e.target.value = SRC.kind==='demo' ? 'demo:'+SRC.scene : SRC.kind==='paper' ? 'paper' : 'file'; } else if(v==='paper'){ setSourcePaper(); loadSourcePreset(); } else { setSourceDemo(v.split(':')[1]); loadSourcePreset(); } };
+  $('octDn').onclick=()=>setOctave(state.octave-1);
+  $('octUp').onclick=()=>setOctave(state.octave+1);
+  $('toolPen').onclick=()=>{ state.pen.tool='pen'; syncUI(); };
+  $('toolEraser').onclick=()=>{ state.pen.tool='eraser'; ghost=null; syncUI(); };
+  $('penPb').addEventListener('click', e=>{ const b=e.target.closest('[data-pen]'); if(!b) return; state.pen.voice=+b.dataset.pen; state.pen.tool='pen'; syncUI(); });
+  $('penUndo').onclick=undoStroke;
+  $('penClear').onclick=()=>{ if(!state.paper.strokes.length) return; pushUndo(); state.paper.strokes=[]; updatePens(); toast('Strokes cleared (Undo brings them back)'); };
+  view.addEventListener('pointerdown', penDown);
+  view.addEventListener('pointermove', penMove);
+  view.addEventListener('pointerup', penUp);
+  view.addEventListener('pointercancel', penUp);
+  view.addEventListener('pointerleave', ()=>{ if(!P.drawing){ P.hover=null; ghost=null; } });
+  $('fileIn').onchange=e=>{ const f=e.target.files[0]; if(f) setSourceFile(f); else if(SRC.kind==='demo') $('srcSel').value='demo:'+SRC.scene; else if(SRC.kind==='paper') $('srcSel').value='paper'; e.target.value=''; };
+  let dragN=0;
+  window.addEventListener('dragenter', e=>{ e.preventDefault(); dragN++; document.body.classList.add('dragging'); });
+  window.addEventListener('dragleave', e=>{ dragN=Math.max(0,dragN-1); if(!dragN) document.body.classList.remove('dragging'); });
+  window.addEventListener('dragover', e=>e.preventDefault());
+  window.addEventListener('drop', e=>{ e.preventDefault(); dragN=0; document.body.classList.remove('dragging'); const f=e.dataTransfer.files[0]; if(f) setSourceFile(f); });
+  window.addEventListener('keydown', e=>{
+    if(/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && document.activeElement.type!=='range') return;
+    if((e.metaKey||e.ctrlKey) && !e.altKey && e.key.toLowerCase()==='z' && penShown()){ e.preventDefault(); undoStroke(); return; }
+    if(e.metaKey||e.ctrlKey||e.altKey) return;
+    const k=e.key.toLowerCase();
+    if(k===' '){ e.preventDefault(); togglePlay(); }
+    else if(k==='g') cycleView();
+    else if(k==='o'){ state.view.overlays=!state.view.overlays; syncUI(); }
+    else if(k==='k'){ state.view.staff=!state.view.staff; syncUI(); toast(state.view.staff?'Staff on':'Staff off'); }
+    else if(k===','||k==='<') setOctave(state.octave-1);
+    else if(k==='.'||k==='>') setOctave(state.octave+1);
+    else if(k>='1' && k<='5'){ const v=state.voices[+k-1]; v.on=!v.on; syncUI(); }
+  });
+  $('pLoad').onclick=()=>{ const v=$('presetSel').value; if(!v) return;
+    if(v.startsWith('b:')) applySettings(BUILTIN[v.slice(2)]); else applySettings((lsGet(LS_PRE)||{})[v.slice(2)]);
+    toast(`Loaded ${v.slice(2)}`); };
+  $('pSave').onclick=()=>{ const n=$('pName').value.trim(); if(!n){ toast('Give the preset a name'); return; }
+    const u=lsGet(LS_PRE)||{}; u[n]=settingsOf(); if(lsSet(LS_PRE,u)){ refreshPresetList('u:'+n); $('pName').value=''; toast(`Saved ${n}`);} else toast('This browser is not allowing storage'); };
+  // Reset all: two taps (the first arms it for 3 s), then every setting
+  // back to its default, the picture kept and its colours picked afresh;
+  // Undo reset puts back what was there for 20 s
+  let resetArmed=0, beforeReset=null, undoTimer=0;
+  $('resetAll').onclick=()=>{
+    const b=$('resetAll');
+    if(Date.now()-resetArmed>3000){ resetArmed=Date.now(); b.textContent='Tap again to reset everything'; setTimeout(()=>{ if(Date.now()-resetArmed>=3000) b.textContent='Reset all'; },3100); return; }
+    resetArmed=0; b.textContent='Reset all';
+    beforeReset=settingsOf(); P.undo=[];
+    applySettings({}); A.fresh=true; ST.first=true; ghost=null;
+    if(SRC.kind==='paper') drawPaperGround();
+    toast('Everything is back to its defaults');
+    $('resetUndo').hidden=false; clearTimeout(undoTimer); undoTimer=setTimeout(()=>{ $('resetUndo').hidden=true; beforeReset=null; },20000);
+  };
+  $('resetUndo').onclick=()=>{ if(!beforeReset) return; applySettings(beforeReset); beforeReset=null; $('resetUndo').hidden=true; toast('Reset undone'); };
+  $('pSaveSrc').onclick=()=>{ const n=sourceName(); if(!n){ toast('This picture has no name to save under'); return; }
+    const u=lsGet(LS_PRE)||{}, had=!!u[n]; u[n]=settingsOf();
+    if(lsSet(LS_PRE,u)){ refreshPresetList('u:'+n); toast(`${had?'Updated':'Saved'} preset “${n}”: it loads when this picture opens`); } else toast('This browser is not allowing storage'); };
+  $('pDel').onclick=()=>{ const v=$('presetSel').value; if(!v.startsWith('u:')){ toast('Built-in presets stay'); return; }
+    const u=lsGet(LS_PRE)||{}; delete u[v.slice(2)]; lsSet(LS_PRE,u); refreshPresetList(); toast('Deleted'); };
+  $('sSave').onclick=()=>saveSession(false);
+  $('sLoad').onclick=()=>loadSession(false);
+  $('pExport').onclick=()=>{ $('pText').value=JSON.stringify(settingsOf(),null,1); toast('Settings are in the box'); };
+  $('pCopy').onclick=()=>{ const t=$('pText').value||JSON.stringify(settingsOf()); navigator.clipboard.writeText(t).then(()=>toast('Copied'),()=>{ $('pText').value=t; $('pText').select(); toast('Select-all and copy from the box'); }); };
+  $('pImport').onclick=()=>{ try{ applySettings(JSON.parse($('pText').value)); toast('Imported'); }catch(e){ toast('That is not valid preset JSON'); } };
+  document.addEventListener('visibilitychange', ()=>{ if(document.hidden) saveSession(true); });
+  setInterval(()=>saveSession(true), TUNING.AUTOSAVE_MS);
+}
+
+/* ---------------------------------------------------------------------
+   boot — build GUI, restore last state if any, start the demo picture
+   --------------------------------------------------------------------- */
+function boot(){
+  buildGUI(); bindEvents(); refreshPresetList('b:Picture plays');
+  const s=lsGet(LS_SES);
+  setSourceDemo((s&&s.scene&&s.scene!=='paper'&&s.scene)||'fields');
+  if(s){ applySettings(s.settings); if(s.scene==='paper') setSourcePaper(); if(s.folds) document.querySelectorAll('.ph').forEach((b,i)=>{ if(s.folds[i]) b.setAttribute('aria-expanded', s.folds[i]); }); }
+  setKey(state.harmony.root, state.harmony.scale, '');
+  syncUI(); resizeView(); requestAnimationFrame(frame);
+  window.__oramic={state:()=>state, C, A, S, H, P, NL, setSourcePaper, setOctave};
+}
+boot();
+}
+</script>
+</body>
+</html>
