@@ -249,6 +249,8 @@ const TUNING = {
   PEN_STEP: 0.003,       // a new stroke point once the pen moves this far (picture widths); 0.001–0.01
   ERASE_R: 0.025,        // eraser reach (picture widths); 0.005–0.1
   GROUND_TOL: 0.035,     // paper: pixels this close to the ground (squared RGB distance) belong to no voice; 0.01–0.1
+  FADED_SAVE_W: 480,     // paper's faded-picture ground is kept in presets/session as a JPEG this wide; 240–960 (wider = sharper, more storage)
+  FADED_SAVE_Q: 0.75,    // its JPEG quality; 0.5–0.9
   COMPOSE_MAX_W: 1280,   // the drawn-on picture is composed at most this wide; 640–1920
   HUD_INSET_TOP: 64,     // HUD view: room kept above the picture for the top readouts (CSS px); 40–120
   HUD_INSET_BOTTOM: 72,  // HUD view: room kept below it for the bottom readouts and meters (CSS px); 40–120
@@ -1942,17 +1944,50 @@ const lsSet=(k,v)=>{ try{ localStorage.setItem(k, JSON.stringify(v)); return tru
 
 /* ---------------------------------------------------------------------
    settingsOf / applySettings — the preset payload (everything except the
-   picture) and merging one back over the defaults
+   picture) and merging one back over the defaults. The paper also keeps
+   what its ground was taken from: the last picture's brightness (for the
+   auto ground) and, with the faded ground, a small copy of that picture,
+   so the same paper comes back after a reload or a preset load
    --------------------------------------------------------------------- */
 const settingsOf = () => JSON.parse(JSON.stringify({clock:state.clock, harmony:state.harmony, style:state.style, feel:state.feel, mix:state.mix, view:state.view,
-  octave:state.octave, staff:state.staff, pen:state.pen, paper:state.paper, voices:state.voices}));
+  octave:state.octave, staff:state.staff, pen:state.pen, paper:{strokes:state.paper.strokes, ...paperBasis()}, voices:state.voices}));
+
+/* ---------------------------------------------------------------------
+   paperBasis / restorePaperBasis — what the paper's ground came from.
+   paperBasis returns {lastL, faded?}: faded (a JPEG data URL, at most
+   FADED_SAVE_W wide) only while the faded ground is chosen, to keep
+   storage small. restorePaperBasis puts both back (the image loads
+   asynchronously, then the ground is repainted and colours re-picked)
+   --------------------------------------------------------------------- */
+function paperBasis(){
+  const b={lastL:+P.lastL.toFixed(3)};
+  if(state.pen.ground==='faded' && P.faded.width){
+    try{
+      const w=Math.min(TUNING.FADED_SAVE_W, P.faded.width), h=Math.round(w*P.faded.height/P.faded.width);
+      const c=document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').drawImage(P.faded,0,0,w,h);
+      b.faded=c.toDataURL('image/jpeg', TUNING.FADED_SAVE_Q);
+    }catch(e){}
+  }
+  return b;
+}
+function restorePaperBasis(pp){
+  if(!pp) return;
+  if(typeof pp.lastL==='number' && isFinite(pp.lastL)) P.lastL=clamp(pp.lastL,0,1);
+  if(typeof pp.faded==='string' && pp.faded.startsWith('data:image/')){
+    const img=new Image();
+    img.onload=()=>{ P.faded.width=Math.min(960,img.width*2); P.faded.height=Math.round(P.faded.width*img.height/img.width);
+      P.faded.getContext('2d').drawImage(img,0,0,P.faded.width,P.faded.height); drawPaperGround(); A.fresh=true; };
+    img.src=pp.faded;
+  }
+}
 function applySettings(o){
   const d=defaultState(); o=o||{};
   for(const key of ['clock','harmony','style','feel','mix','view','staff','pen']) d[key]={...d[key], ...(o[key]||{})};
   d.voices=d.voices.map((v,i)=>({...v, ...((o.voices||[])[i]||{}), solo:false}));
   d.octave=clamp(Math.round(+o.octave||0), -TUNING.OCTAVE_MAX, TUNING.OCTAVE_MAX);
   d.paper={strokes: (o.paper && Array.isArray(o.paper.strokes)) ? o.paper.strokes.filter(validStroke) : []};
-  state=d; C.glassHoldEnd=0; P.undo=[]; P.dirty=true; drawPaperGround(); syncUI();
+  restorePaperBasis(o.paper);
+  state=d; C.glassHoldEnd=0; P.undo=[]; P.dirty=true; drawPaperGround(); if(SRC.kind==='paper') A.fresh=true; syncUI();
 }
 
 /* ---------------------------------------------------------------------
@@ -2110,7 +2145,8 @@ function boot(){
   buildGUI(); bindEvents(); refreshPresetList('b:Picture plays');
   const s=lsGet(LS_SES);
   setSourceDemo((s&&s.scene&&s.scene!=='paper'&&s.scene)||'fields');
-  if(s){ applySettings(s.settings); if(s.scene==='paper') setSourcePaper(); if(s.folds) document.querySelectorAll('.ph').forEach((b,i)=>{ if(s.folds[i]) b.setAttribute('aria-expanded', s.folds[i]); }); }
+  // paper first, then the settings, so the saved ground basis wins over the demo's
+  if(s){ if(s.scene==='paper') setSourcePaper(); applySettings(s.settings); if(s.folds) document.querySelectorAll('.ph').forEach((b,i)=>{ if(s.folds[i]) b.setAttribute('aria-expanded', s.folds[i]); }); }
   setKey(state.harmony.root, state.harmony.scale, '');
   syncUI(); resizeView(); requestAnimationFrame(frame);
   window.__oramic={state:()=>state, C, A, S, H, P, NL, setSourcePaper, setOctave};
