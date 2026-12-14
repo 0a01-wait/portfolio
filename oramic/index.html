@@ -149,7 +149,7 @@ body.penmode #view{cursor:crosshair;touch-action:none}
         <option value="demo:orbits">Demo — orbits</option>
         <option value="demo:grid">Demo — night grid</option>
         <option value="paper">Paper — draw your own score</option>
-        <option value="file">Your image or video…</option>
+        <option value="file" id="fileOpt">Your image or video…</option>
       </select></label>
       <input type="file" id="fileIn" accept="image/*,video/*" class="vh-file">
       <label for="fileIn" class="btn" id="fileBtn" role="button" tabindex="0">Choose image or video…</label>
@@ -252,6 +252,8 @@ const TUNING = {
   FADED_SAVE_W: 480,     // paper's faded-picture ground is kept in presets/session as a JPEG this wide; 240–960 (wider = sharper, more storage)
   FADED_SAVE_Q: 0.75,    // its JPEG quality; 0.5–0.9
   COMPOSE_MAX_W: 1280,   // the drawn-on picture is composed at most this wide; 640–1920
+  PICKER_CANCEL_MS: 800, // browsers without the picker's cancel event: this long after the page regains focus with no file, the menu reverts; 300–2000
+  FILE_NAME_MAX: 20,     // longest file name shown in the Picture menu before it is cut short with … ahead of the extension (the menu is narrow); 12–40
   HUD_INSET_TOP: 64,     // HUD view: room kept above the picture for the top readouts (CSS px); 40–120
   HUD_INSET_BOTTOM: 72,  // HUD view: room kept below it for the bottom readouts and meters (CSS px); 40–120
   HUD_INSET_SIDE: 16,    // HUD view: margin each side (CSS px); 0–80
@@ -1261,12 +1263,12 @@ function setSourceFile(file){
   const ext=(file.name.split('.').pop()||'').toLowerCase();
   const isVid=file.type.startsWith('video') || /^(mov|mp4|m4v|webm|ogv|3gp)$/.test(ext);
   const isImg=!isVid && (file.type.startsWith('image') || /^(jpe?g|png|gif|webp|heic|heif|bmp|avif)$/.test(ext));
-  if(!isVid && !isImg){ toast('That file is not an image or video'); return; }
+  if(!isVid && !isImg){ toast('That file is not an image or video'); showCurrentSource(); return; }
   cleanupFile();
   const url=URL.createObjectURL(file); SRC.url=url; SRC.fileName=file.name;
   if(isImg){
-    const im=new Image(); im.onload=()=>{ SRC.kind='image'; SRC.el=im; SRC.w=im.naturalWidth; SRC.h=im.naturalHeight; newPick(); loadSourcePreset(); };
-    im.onerror=()=>toast('Could not read that image'); im.src=url;
+    const im=new Image(); im.onload=()=>{ SRC.kind='image'; SRC.el=im; SRC.w=im.naturalWidth; SRC.h=im.naturalHeight; showFileInMenu(file.name); newPick(); loadSourcePreset(); };
+    im.onerror=()=>{ toast('Could not read that image'); showCurrentSource(); }; im.src=url;
   } else {
     // Muted, inline and in the page (Safari and iPhone only decode a
     // video that is), started at once from the tap that chose it; it
@@ -1281,7 +1283,7 @@ function setSourceFile(file){
     const note=t=>{ if(SRC.vid===vd) $('srcNote').textContent=`${file.name} — ${t}`; };
     note('loading the video…');
     const go=()=>{ if(ready || !vd.videoWidth || SRC.vid!==vd) return; ready=true;
-      SRC.kind='video'; SRC.el=vd; SRC.w=vd.videoWidth; SRC.h=vd.videoHeight; newPick(); loadSourcePreset();
+      SRC.kind='video'; SRC.el=vd; SRC.w=vd.videoWidth; SRC.h=vd.videoHeight; showFileInMenu(file.name); newPick(); loadSourcePreset();
       note(`video ${vd.videoWidth}×${vd.videoHeight}`);
       if(vd.paused){ const q=vd.play(); if(q&&q.catch) q.catch(()=>toast('Tap the picture to start the video')); } };
     ['loadedmetadata','loadeddata','canplay','playing'].forEach(ev=>vd.addEventListener(ev, go));
@@ -1292,7 +1294,38 @@ function setSourceFile(file){
     const pr=vd.play(); if(pr && pr.catch) pr.catch(()=>{});
     setTimeout(()=>{ if(!ready && SRC.vid===vd && !vd.error){ note(`not started after 6 s (ready state ${vd.readyState}): tap the picture, or try an .mp4`); toast('That video has not started'); } }, 6000);
   }
-  $('srcSel').value='file'; if(isImg) $('srcNote').textContent=file.name;
+  showFileInMenu(file.name); if(isImg) $('srcNote').textContent=file.name;
+}
+
+/* ---------------------------------------------------------------------
+   showFileInMenu — the Picture menu's file entry names the loaded file
+   (cut short with … past FILE_NAME_MAX, the extension kept; the full
+   name is in the note under the button) and is selected. Set
+   again on the next frame because Safari can commit the menu's old
+   choice after the file picker closes
+   --------------------------------------------------------------------- */
+function showFileInMenu(name){
+  pickingFile=false;
+  const o=$('fileOpt'), sel=$('srcSel'); if(!o) return;
+  let n=String(name||''), m=TUNING.FILE_NAME_MAX;
+  if(n.length>m){ const dot=n.lastIndexOf('.'), ext=dot>0&&n.length-dot<=6 ? n.slice(dot) : ''; n=n.slice(0, m-ext.length-1)+'…'+ext; }  // e.g. holiday-photo-f….png
+  o.textContent = n || 'Your image or video…';
+  o.title = name||''; o.dataset.label = o.textContent;
+  sel.value='file';
+  requestAnimationFrame(()=>{ if(SRC.kind==='image'||SRC.kind==='video'||SRC.vid) sel.value='file'; });
+}
+
+/* ---------------------------------------------------------------------
+   showCurrentSource — puts the Picture menu back on what is playing
+   (a demo, paper or the loaded file). Used when the file picker is
+   cancelled or a chosen file can't be read. pickingFile is true while
+   the picker is open, so the menu keeps showing "Your image or video…"
+   --------------------------------------------------------------------- */
+let pickingFile=false;
+function showCurrentSource(){
+  if(pickingFile) return;
+  const o=$('fileOpt'); if(o.dataset.label) o.textContent=o.dataset.label;   // the loaded file's name again
+  $('srcSel').value = SRC.kind==='demo' ? 'demo:'+SRC.scene : SRC.kind==='paper' ? 'paper' : 'file';
 }
 
 /* =====================================================================
@@ -2072,7 +2105,7 @@ function bindEvents(){
   $('viewBtn').onclick=cycleView;
   $('repick').onclick=()=>{ A.fresh=true; toast('Colours re-picked'); };
   $('fileBtn').addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); $('fileIn').click(); } });
-  $('srcSel').onchange=e=>{ const v=e.target.value; if(v==='file'){ try{ $('fileIn').click(); }catch(err){} e.target.value = SRC.kind==='demo' ? 'demo:'+SRC.scene : SRC.kind==='paper' ? 'paper' : 'file'; } else if(v==='paper'){ setSourcePaper(); loadSourcePreset(); } else { setSourceDemo(v.split(':')[1]); loadSourcePreset(); } };
+  $('srcSel').onchange=e=>{ const v=e.target.value; if(v==='file'){ pickingFile=true; $('fileOpt').textContent='Your image or video…'; try{ $('fileIn').click(); }catch(err){ pickingFile=false; showCurrentSource(); } } else if(v==='paper'){ setSourcePaper(); loadSourcePreset(); } else { setSourceDemo(v.split(':')[1]); loadSourcePreset(); } };
   $('octDn').onclick=()=>setOctave(state.octave-1);
   $('octUp').onclick=()=>setOctave(state.octave+1);
   $('toolPen').onclick=()=>{ state.pen.tool='pen'; syncUI(); };
@@ -2085,7 +2118,12 @@ function bindEvents(){
   view.addEventListener('pointerup', penUp);
   view.addEventListener('pointercancel', penUp);
   view.addEventListener('pointerleave', ()=>{ if(!P.drawing){ P.hover=null; ghost=null; } });
-  $('fileIn').onchange=e=>{ const f=e.target.files[0]; if(f) setSourceFile(f); else if(SRC.kind==='demo') $('srcSel').value='demo:'+SRC.scene; else if(SRC.kind==='paper') $('srcSel').value='paper'; e.target.value=''; };
+  $('fileIn').onchange=e=>{ const f=e.target.files[0]; pickingFile=false; if(f) setSourceFile(f); else showCurrentSource(); e.target.value=''; };
+  // file picker closed with nothing chosen: the menu goes back to the picture
+  // that is playing. Browsers with the "cancel" event say so directly; for
+  // the rest, the page getting focus back with no file chosen means the same
+  $('fileIn').addEventListener('cancel', ()=>{ if(pickingFile){ pickingFile=false; showCurrentSource(); } });
+  window.addEventListener('focus', ()=>{ if(pickingFile) setTimeout(()=>{ if(pickingFile && !$('fileIn').files.length){ pickingFile=false; showCurrentSource(); } }, TUNING.PICKER_CANCEL_MS); });
   let dragN=0;
   window.addEventListener('dragenter', e=>{ e.preventDefault(); dragN++; document.body.classList.add('dragging'); });
   window.addEventListener('dragleave', e=>{ dragN=Math.max(0,dragN-1); if(!dragN) document.body.classList.remove('dragging'); });
