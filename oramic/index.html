@@ -236,6 +236,8 @@ const TUNING = {
   LOOKAHEAD_MS: 25,      // scheduler wake-up interval in ms; 15–50
   MAX_NOTE_NODES: 40,    // cap on simultaneously sounding synth notes (CPU guard); 16–96
   LEGATO: 0.85,          // note length as a share of its slot; 0.3–1.0
+  HOLD_DRIFT: 2,         // Hold: rows (analysis px) a held line may wander per step and still count as the same line, while its pitch stays the same; 0–4
+  PAPER_POLY: 6,         // on paper, each voice can sound at least this many drawn lines at once (its Polyphony setting if higher); 2–12
   HOLD_GAP: 0.97,        // Hold: a held note sounds this share of its shape's length, leaving a hair of space before the next; 0.9–1.0
   STOP_RELEASE: 0.12,    // on Stop, notes still sustaining (long held ones) fade out with this time constant (s); 0.03–0.5
   GLIDE: 0.06,           // drawn-mode pitch glide time constant (s); 0.01–0.3
@@ -628,6 +630,29 @@ function readColumn(x0, x1){
 function extentAhead(k, cy, xc, bandW, maxSteps){
   const y=clamp(Math.floor(cy*A.h),0,A.h-1); let s=1;
   while(s<maxSteps){ const x=Math.floor(xc+s*bandW); if(x>=A.w || A.lab[y*A.w+x]!==k) break; s++; }
+  return s;
+}
+
+/* ---------------------------------------------------------------------
+   holdExtent — Hold's version of extentAhead: follows the line to the
+   right even when it wanders up or down by up to HOLD_DRIFT rows per
+   step (a hand-drawn line is never one row flat), and stops where the
+   colour ends or the line has moved far enough to play another pitch
+   --------------------------------------------------------------------- */
+function holdExtent(k, v, midi, cy, xc, bandW, maxSteps){
+  let y=clamp(Math.floor(cy*A.h),0,A.h-1), s=1;
+  const D=TUNING.HOLD_DRIFT, m0=pitchFor(v, (y+0.5)/A.h);   // the start row's pitch can differ from the run centre's
+  while(s<maxSteps){
+    const x=Math.floor(xc+s*bandW); if(x>=A.w) break;
+    let ny=-1;
+    for(let d=0; d<=D && ny<0; d++){                       // nearest row first
+      if(y-d>=0 && A.lab[(y-d)*A.w+x]===k) ny=y-d;
+      else if(d && y+d<A.h && A.lab[(y+d)*A.w+x]===k) ny=y+d;
+    }
+    if(ny<0) break;
+    const m=pitchFor(v, (ny+0.5)/A.h); if(m!==midi && m!==m0) break;
+    y=ny; s++;
+  }
   return s;
 }
 
@@ -1060,24 +1085,26 @@ const heard = i => !anySolo() || !!state.voices[i].solo;
    note sounds when a shape begins under the line, or on the voice's
    rate grid while the shape continues; its length follows how far the
    shape extends ahead. With Hold on, a note instead lasts as long as its
-   shape runs ahead at that height (up to the end of the sweep), and is not
-   struck again while it sounds, so a flat line is one sustained note
+   line runs on at that pitch (see holdExtent; up to the end of the sweep),
+   and is not struck again while it sounds, so a flat line is one sustained
+   note. On paper a voice sounds at least PAPER_POLY lines at once
    --------------------------------------------------------------------- */
 function noteVoice(i, runs, prev, step, ts, pos, N, bw, sd){
   const v=state.voices[i], rate=RATES[v.rate]||2, slots=C.slots[i];
   const xc=(pos+0.5)*bw;
   let played=0;
+  const poly = SRC.kind==='paper' ? Math.max(v.poly, TUNING.PAPER_POLY) : v.poly;   // every drawn line should sound
   for(const r of runs){
-    if(played>=v.poly) break;
+    if(played>=poly) break;
     const isNew = !prev.some(p=>r.y0<=p.y1 && r.y1>=p.y0);
     if(!isNew && step%rate!==0) continue;
     const midi=pitchFor(v, r.cy);
     if(slots.some(s=>s.until>step && s.midi===midi)) continue;
     let slot=slots.find(s=>s.until<=step);
-    if(!slot){ if(slots.length<v.poly){ slot={until:0,midi:0}; slots.push(slot); } else continue; }
+    if(!slot){ if(slots.length<poly){ slot={until:0,midi:0}; slots.push(slot); } else continue; }
     let steps, dur;
     if(v.hold){
-      const ext=extentAhead(i, r.cy, xc, bw, Math.max(1, N-pos));            // to the shape's end, or the sweep's
+      const ext=holdExtent(i, v, midi, r.cy, xc, bw, Math.max(1, N-pos));    // to the line's end (or a new pitch, or the sweep's end)
       steps=ext;                                                             // busy for the whole shape: no re-strike
       dur=Math.max(0.06, ext*sd*TUNING.HOLD_GAP);
     } else {
