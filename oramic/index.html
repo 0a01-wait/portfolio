@@ -27,6 +27,10 @@ button,select,input,textarea{font:inherit;color:inherit}
 .ro{display:flex;flex-direction:column;line-height:1.1}
 .ro b{font:500 15px var(--mono);font-variant-numeric:tabular-nums}
 .ro span{font-size:13px;color:var(--dim)}
+.ro b span{font:inherit;color:inherit}
+/* Affect key swatch: the colour whose mood chose the key (hidden when the key is manual or neutral) */
+.ksw{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px;box-shadow:0 0 0 1px rgba(255,255,255,.25)}
+.ksw:not([style*="background"]){display:none}
 .sp{flex:1}
 .btn{background:#121820;border:1px solid var(--line2);border-radius:3px;padding:6px 12px;min-height:34px;cursor:pointer}
 .btn:hover{border-color:var(--ink)}
@@ -100,6 +104,8 @@ input[type=text]{background:#0e1318;border:1px solid var(--line2);border-radius:
   aside{overflow:visible;border:0!important}
   body.v1 #stage,body.v2 #stage{height:100vh;height:100dvh;top:0}
   .ctl{grid-template-columns:92px minmax(0,1fr) auto}
+  #top{gap:14px}
+  #top .ro-bar,#top .ro-fps{display:none}   /* phones: room for the key */
 }
 /* octave stepper, pen swatches, staff */
 .vh-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
@@ -134,14 +140,14 @@ body.penmode #view{cursor:crosshair;touch-action:none}
   <header id="top">
     <div class="mark">Oramic<small>web</small></div>
     <button class="btn play" id="playBtn" type="button" aria-pressed="false">Play</button>
-    <div class="ro"><b id="rBar">1.1</b><span>bar.beat</span></div>
+    <div class="ro rokey"><b><i id="rKeySw" class="ksw" title="colour that chose the key"></i><span id="rKey">—</span></b><span id="rKeySrc">key</span></div>
+    <div class="ro ro-bar"><b id="rBar">1.1</b><span>bar.beat</span></div>
     <div class="ro"><b id="rBpm">96</b><span>bpm</span></div>
     <div class="oct"><button class="btn sm" id="octDn" type="button" title="Octave down (,)" aria-label="Octave down">−</button><div class="ro"><b id="rOct">0</b><span>octave</span></div><button class="btn sm" id="octUp" type="button" title="Octave up (.)" aria-label="Octave up">+</button></div>
-    <div class="ro"><b id="rKey">—</b><span id="rKeySrc">key</span></div>
     <div class="ro"><b id="rStyle">free</b><span>style</span></div>
     <div class="ro"><b id="rNotes">0</b><span>notes</span></div>
     <div class="sp"></div>
-    <div class="ro"><b id="rFps">0</b><span>fps</span></div>
+    <div class="ro ro-fps"><b id="rFps">0</b><span>fps</span></div>
   </header>
 
   <aside id="left">
@@ -666,7 +672,7 @@ function affectKey(){
   if(A.sat[sk]>=0.2){
     let bd=1e9; for(const a of AFFECT){ let d=Math.abs(A.hue[sk]-a.h); d=Math.min(d,360-d); if(d<bd){bd=d; chosen=a;} }
   }
-  return {...chosen, k:sk};
+  return {...chosen, k:sk, neutral: chosen===AFFECT_NEUTRAL};
 }
 
 /* =====================================================================
@@ -864,7 +870,7 @@ const C = {
   playing:false, timer:null, tick:0, nextTime:0, bpm:96, prevCol:null, lastCol:null,
   slots:[[],[],[],[],[]], roles:['self','self','self','self','self'], leader:-1, hist:new Map(),
   lastLeaderMidi:null, glassDiv:6, glassHoldEnd:0, glassHold:1, glassRoot:57, arpCount:[0,0,0,0,0],
-  marks:[], sparks:[], noteSpans:[], bar:0, step:0, affectName:'', barT:[]
+  marks:[], sparks:[], noteSpans:[], bar:0, step:0, affectName:'', affectCol:'', barT:[]
 };
 const tickDur = () => 240/C.bpm/TUNING.TICKS_PER_BAR;
 
@@ -981,8 +987,9 @@ function onBar(bar, t){
   C.bar=bar; C.barT.push(t); if(C.barT.length>24) C.barT.shift();
   const base=state.clock.bpm;
   C.bpm = state.feel.on ? base*(0.85+0.3*clamp(A.feel.bright,0,1)) : base;
-  if(state.harmony.affect){ const a=affectKey(); setKey(a.root, a.scale, a.name); C.affectName=a.name; }
-  else { setKey(state.harmony.root, state.harmony.scale, ''); C.affectName=''; }
+  if(state.harmony.affect){ const a=affectKey(); setKey(a.root, a.scale, a.name); C.affectName=a.name;
+    C.affectCol = (a.neutral || a.k<0) ? '' : A.disp[a.k]; }   // swatch colour, held for the bar like the key
+  else { setKey(state.harmony.root, state.harmony.scale, ''); C.affectName=''; C.affectCol=''; }
 
   // leader: most striking present colour among voices that are on
   let lead=-1, best=-1;
@@ -1873,7 +1880,10 @@ function updateReadouts(){
   const notes=Math.round(notesEma);
   $('rBar').textContent=C.playing?`${bar}.${beat}`:'—';
   $('rBpm').textContent=Math.round(C.playing?C.bpm:state.clock.bpm);
-  $('rKey').textContent=keyStr; $('rKeySrc').textContent= state.harmony.affect ? (C.affectName?`key · ${C.affectName}`:'key · affect') : 'key';
+  $('rKey').textContent=keyStr;
+  { const sw=$('rKeySw'), col=state.harmony.affect?C.affectCol:'';
+    if(sw.dataset.c!==col){ sw.dataset.c=col; if(col) sw.style.background=col; else sw.removeAttribute('style'); } }
+  $('rKeySrc').textContent= state.harmony.affect ? (C.affectName?`key · ${C.affectName}`:'key · affect') : 'key';
   $('rStyle').textContent=STYLE_NAMES[state.style.kind]+(state.style.kind==='glass'&&C.playing?` ${DIV_NAMES[C.glassDiv]}`:'');
   $('rNotes').textContent=notes; $('rFps').textContent=Math.round(fpsShow);
   $('rOct').textContent = state.octave>0 ? '+'+state.octave : String(state.octave);
@@ -1884,7 +1894,8 @@ function updateReadouts(){
   }
   if(viewIdx===1){
     const lc = C.leader>=0 ? `<span style="color:${A.disp[C.leader]}">■</span> voice ${C.leader+1}` : '—';
-    $('hTL').innerHTML=`<b>${keyStr}</b><br><span>${state.harmony.affect?'affect '+(C.affectName||''):'manual key'}</span>`;
+    const ksw = state.harmony.affect && C.affectCol ? `<span style="color:${C.affectCol}">■</span> ` : '';
+    $('hTL').innerHTML=`<b>${ksw}${keyStr}</b><br><span>${state.harmony.affect?'affect '+(C.affectName||''):'manual key'}</span>`;
     $('hTR').innerHTML=`<b>${STYLE_NAMES[state.style.kind]}</b><br><span>lead</span> ${lc}`;
     $('hBL').innerHTML=`<b>${C.playing?bar+'.'+beat:'stopped'}</b> <span>bar</span><br>${Math.round(C.bpm)} <span>bpm ·</span> ${notes} <span>notes</span>`;
     const mt=(n,v)=>`<span>${n}</span> <span class="meter"><i style="width:${Math.round(clamp(v,0,1)*100)}%"></i></span>`;
