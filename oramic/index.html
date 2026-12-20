@@ -266,7 +266,8 @@ const TUNING = {
   PEN_STEP: 0.003,       // a new stroke point once the pen moves this far (picture widths); 0.001–0.01
   PIN_MIN_SAT: 0.5,      // a voice with its hue set: on a picture its colour is at least this saturated (a grey pick has no hue to set); 0.3–0.9
   PIN_VAL: [0.35, 0.95], // …and its brightness is kept inside this range so the hue reads; 0.2–1
-  SHADES: { black:0.06, grey:0.5, white:0.94 },  // a voice's Shade setting: the grey level (0–1) it listens for and draws in; black 0–0.15, white 0.85–1
+  SHADES: { black:0.06, grey:0.5, white:0.94 },  // a voice's Shade on paper: the grey level (0–1) its pen draws in and it listens for; black 0–0.15, white 0.85–1
+  SHADE_PCT: 0.06,       // a voice's Shade on a picture or video: black = the average of its darkest this-share of pixels, white = of its brightest (so a dusk sky's grey-blue birds count as its black); 0.02–0.2
   ERASE_R: 0.025,        // eraser reach (picture widths); 0.005–0.1
   GROUND_TOL: 0.035,     // paper: pixels this close to the ground (squared RGB distance) belong to no voice; 0.01–0.1
   FADED_SAVE_W: 480,     // paper's faded-picture ground is kept in presets/session as a JPEG this wide; 240–960 (wider = sharper, more storage)
@@ -401,18 +402,39 @@ function shadeLevel(v){
 }
 
 /* ---------------------------------------------------------------------
+   measureShades — on a picture, what Shade means right now: black = the
+   mean colour of the darkest SHADE_PCT of the sampled pixels, white = of
+   the brightest, grey = a neutral grey at the median brightness. Relative,
+   because a video's "black" is rarely 0 (dusk birds, shadows, night sky)
+   --------------------------------------------------------------------- */
+function measureShades(samples){
+  const n=samples.length; if(!n) return;
+  const L=samples.map(p=>[0.299*A.r[p]+0.587*A.g[p]+0.114*A.b[p], p]).sort((a,b)=>a[0]-b[0]);
+  const m=Math.max(1, Math.round(n*TUNING.SHADE_PCT));
+  const mean=arr=>{ let r=0,g=0,b=0; for(const [,p] of arr){ r+=A.r[p]; g+=A.g[p]; b+=A.b[p]; } return [r/arr.length, g/arr.length, b/arr.length]; };
+  const med=L[n>>1][0];
+  A.shadeRef={ black:mean(L.slice(0,m)), white:mean(L.slice(n-m)), grey:[med,med,med] };
+}
+
+/* ---------------------------------------------------------------------
    applyPins — on a picture, each voice with its hue set has its colour
    centre turned to that hue (keeping the picked saturation and brightness,
    raised to PIN_MIN_SAT and kept inside PIN_VAL), so the voice listens to
    that hue in the picture instead of the colour k-means found; a voice
-   with a Shade listens for that black, grey or white instead. Run after
+   with a Shade listens for that black, grey or white instead (on a
+   picture, its darkest / median / brightest tones: measureShades). Run after
    every k-means step so the other colours settle around it
    --------------------------------------------------------------------- */
 function applyPins(){
   const c=A.centers;
   for(let k=0;k<K;k++){
     const v=state.voices[k]; if(!v) continue;
-    const sh=shadeLevel(v); if(sh!=null){ c[k*3]=c[k*3+1]=c[k*3+2]=sh; continue; }   // black / grey / white
+    const sh=shadeLevel(v);
+    if(sh!=null){                                                                  // black / grey / white
+      const ref = SRC.kind!=='paper' && A.shadeRef ? A.shadeRef[v.shade] : null;   // picture: relative to it
+      if(ref){ c[k*3]=ref[0]; c[k*3+1]=ref[1]; c[k*3+2]=ref[2]; } else { c[k*3]=c[k*3+1]=c[k*3+2]=sh; }
+      continue;
+    }
     if(!v.hueSet) continue;
     const hv=rgb2hsv(c[k*3],c[k*3+1],c[k*3+2]);
     const rgb=hsv2rgb(((v.hue%360)+360)%360, Math.max(hv[1], TUNING.PIN_MIN_SAT), clamp(hv[2], TUNING.PIN_VAL[0], TUNING.PIN_VAL[1]));
@@ -568,6 +590,7 @@ function analyse(src, sw, sh){
   } else if(A.fresh || A.repin || A.frame % TUNING.PALETTE_EVERY === 0){
     A.repin=false;
     const samples=[]; for(let i=0;i<n;i+=TUNING.KMEANS_STRIDE) samples.push(i);
+    if(state.voices.some(v=>shadeLevel(v)!=null)) measureShades(samples);
     if(A.fresh) kmeansInit(samples);
     kmeansRefine(samples);
     if(A.fresh){ sortCentersByLuminance(); A.fresh=false; }
@@ -1996,6 +2019,19 @@ function updateReadouts(){
 }
 
 /* ---------------------------------------------------------------------
+   swatchColor — the colour a voice's swatch shows: its picture colour as
+   read on the dark panels (A.disp, lifted toward white), except a voice
+   with a Shade, which shows its true black / grey / white (with border,
+   a light edge so black stays visible)
+   --------------------------------------------------------------------- */
+function swatchColor(k, border){
+  if(shadeLevel(state.voices[k])==null) return A.disp[k];
+  if(border) return 'rgba(255,255,255,.45)';
+  const c=A.centers, f=x=>Math.round(clamp(x,0,1)*255);
+  return `rgb(${f(c[k*3])},${f(c[k*3+1])},${f(c[k*3+2])})`;
+}
+
+/* ---------------------------------------------------------------------
    updateSwatches — paints each voice's picture colour; a voice whose hue
    isn't set also has its Hue slider follow the picked colour's hue
    --------------------------------------------------------------------- */
@@ -2004,7 +2040,7 @@ function updateSwatches(){
   for(let k=0;k<K;k++){ const v=state.voices[k]; if(v && !v.hueSet && A.disp[k]){ v.hue=Math.round(A.hue[k]);
     const el=document.querySelector(`[data-path="voices.${k}.hue"]`), o=document.querySelector(`[data-out="voices.${k}.hue"]`);
     if(el && document.activeElement!==el) el.value=String(v.hue); if(o) o.textContent=FMT.deg(v.hue); } }
-  for(let k=0;k<K;k++){ const el=$('sw'+k); if(el && A.disp[k]){ el.style.background=A.disp[k]; el.style.setProperty('--glow', state.voices[k].on?A.disp[k]:'transparent'); } }
+  for(let k=0;k<K;k++){ const el=$('sw'+k); if(el && A.disp[k]){ el.style.background=swatchColor(k); el.style.setProperty('--glow', state.voices[k].on?A.disp[k]:'transparent'); } }
   updatePens(); updatePalette();
 }
 
@@ -2033,7 +2069,7 @@ function updatePalette(){
     b.classList.toggle('muted', muted);
     sb.setAttribute('aria-pressed', vo.solo?'true':'false');
     b.title=`Voice ${k+1} (${hex}) is ${on?'on':'off'}: tap to turn it ${on?'off':'on'} (or key ${k+1})`;
-    b.children[0].style.background=A.disp[k]||hex; b.children[0].style.borderColor=A.disp[k]||hex;
+    b.children[0].style.background=A.disp[k]?swatchColor(k):hex; b.children[0].style.borderColor=A.disp[k]?swatchColor(k,true):hex;
     b.children[2].textContent=hex; b.children[3].textContent=(pct<1&&A.area[k]>0?'<1':pct)+'%'; b.children[4].textContent=!on?'off':vo.solo&&anySolo()?'solo':muted?'muted':'on';
   }
 }
