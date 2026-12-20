@@ -2021,14 +2021,15 @@ function updateReadouts(){
 /* ---------------------------------------------------------------------
    swatchColor — the colour a voice's swatch shows: its picture colour as
    read on the dark panels (A.disp, lifted toward white), except a voice
-   with a Shade, which shows its true black / grey / white (with border,
-   a light edge so black stays visible)
+   with a Shade, which shows that shade itself — black, grey or white —
+   even on a picture where it listens for the frame's darkest/brightest
+   tones (with border, a light edge so black stays visible)
    --------------------------------------------------------------------- */
 function swatchColor(k, border){
   if(shadeLevel(state.voices[k])==null) return A.disp[k];
   if(border) return 'rgba(255,255,255,.45)';
-  const c=A.centers, f=x=>Math.round(clamp(x,0,1)*255);
-  return `rgb(${f(c[k*3])},${f(c[k*3+1])},${f(c[k*3+2])})`;
+  const g=Math.round(clamp(shadeLevel(state.voices[k]),0,1)*255);
+  return `rgb(${g},${g},${g})`;
 }
 
 /* ---------------------------------------------------------------------
