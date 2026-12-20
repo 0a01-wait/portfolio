@@ -50,6 +50,7 @@ aside{overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:10px;b
 /* voice Hue: slider over a hue rainbow, with its Set toggle beside it */
 .huerow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
 .huerow .tog{padding:3px 9px}
+.huerow.dim{opacity:.4}   /* a Shade (black/grey/white) is chosen: the hue isn't used */
 input[type=range][data-path$=".hue"]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#f00,#ff0 16.7%,#0f0 33.3%,#0ff 50%,#00f 66.7%,#f0f 83.3%,#f00)}
 input[type=range][data-path$=".hue"]::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,#f00,#ff0 16.7%,#0f0 33.3%,#0ff 50%,#00f 66.7%,#f0f 83.3%,#f00)}
 input[type=range][data-path$=".hue"]::-webkit-slider-thumb{margin-top:-5px}
@@ -265,6 +266,7 @@ const TUNING = {
   PEN_STEP: 0.003,       // a new stroke point once the pen moves this far (picture widths); 0.001–0.01
   PIN_MIN_SAT: 0.5,      // a voice with its hue set: on a picture its colour is at least this saturated (a grey pick has no hue to set); 0.3–0.9
   PIN_VAL: [0.35, 0.95], // …and its brightness is kept inside this range so the hue reads; 0.2–1
+  SHADES: { black:0.06, grey:0.5, white:0.94 },  // a voice's Shade setting: the grey level (0–1) it listens for and draws in; black 0–0.15, white 0.85–1
   ERASE_R: 0.025,        // eraser reach (picture widths); 0.005–0.1
   GROUND_TOL: 0.035,     // paper: pixels this close to the ground (squared RGB distance) belong to no voice; 0.01–0.1
   FADED_SAVE_W: 480,     // paper's faded-picture ground is kept in presets/session as a JPEG this wide; 240–960 (wider = sharper, more storage)
@@ -324,11 +326,11 @@ function defaultState(){
     pen:{onPicture:false, voice:0, tool:'pen', width:0.02, bright:1, snapNotes:true, snapBeats:false, ground:'auto'},
     paper:{strokes:[]},
     voices:[
-      {on:true, mode:'notes', timbre:'bass',  low:33, high:52, rate:'1/4', level:0.85, poly:1, followOct:true, hueWidth:180, hue:0, hueSet:false, solo:false, len:1, hold:false},
-      {on:true, mode:'notes', timbre:'pad',   low:48, high:69, rate:'1/2', level:0.6,  poly:2, followOct:true, hueWidth:180, hue:0, hueSet:false, solo:false, len:1, hold:true},
-      {on:true, mode:'notes', timbre:'pluck', low:55, high:79, rate:'1/8', level:0.75, poly:2, followOct:true, hueWidth:180, hue:0, hueSet:false, solo:false, len:1, hold:false},
-      {on:true, mode:'notes', timbre:'bell',  low:64, high:88, rate:'1/8', level:0.6,  poly:2, followOct:true, hueWidth:180, hue:0, hueSet:false, solo:false, len:1, hold:false},
-      {on:true, mode:'notes', timbre:'lead',  low:60, high:84, rate:'1/16',level:0.45, poly:1, followOct:true, hueWidth:180, hue:0, hueSet:false, solo:false, len:1, hold:false}
+      {on:true, mode:'notes', timbre:'bass',  low:33, high:52, rate:'1/4', level:0.85, poly:1, followOct:true, hueWidth:180, hue:0, hueSet:false, shade:'colour', solo:false, len:1, hold:false},
+      {on:true, mode:'notes', timbre:'pad',   low:48, high:69, rate:'1/2', level:0.6,  poly:2, followOct:true, hueWidth:180, hue:0, hueSet:false, shade:'colour', solo:false, len:1, hold:true},
+      {on:true, mode:'notes', timbre:'pluck', low:55, high:79, rate:'1/8', level:0.75, poly:2, followOct:true, hueWidth:180, hue:0, hueSet:false, shade:'colour', solo:false, len:1, hold:false},
+      {on:true, mode:'notes', timbre:'bell',  low:64, high:88, rate:'1/8', level:0.6,  poly:2, followOct:true, hueWidth:180, hue:0, hueSet:false, shade:'colour', solo:false, len:1, hold:false},
+      {on:true, mode:'notes', timbre:'lead',  low:60, high:84, rate:'1/16',level:0.45, poly:1, followOct:true, hueWidth:180, hue:0, hueSet:false, shade:'colour', solo:false, len:1, hold:false}
     ]
   };
 }
@@ -377,28 +379,41 @@ function hsv2rgb(h,s,v){
 }
 
 /* ---------------------------------------------------------------------
-   voicePenHex — the colour a voice is drawn in on paper: its pen colour,
-   or with its hue set, that hue at the pen colour's saturation/brightness
+   voicePenHex — the colour a voice is drawn in on paper: its Shade
+   (black/grey/white) if chosen, else its pen colour, or with its hue set,
+   that hue at the pen colour's saturation/brightness
    --------------------------------------------------------------------- */
 function voicePenHex(k){
   const v=state.voices[k];
+  const f=x=>Math.round(clamp(x,0,1)*255).toString(16).padStart(2,'0');
+  const sh=shadeLevel(v); if(sh!=null) return '#'+f(sh)+f(sh)+f(sh);
   if(!v || !v.hueSet) return PEN_COLORS[k];
   const c=hexRgb(PEN_COLORS[k]), hv=rgb2hsv(c[0],c[1],c[2]), rgb=hsv2rgb(((v.hue%360)+360)%360, hv[1], hv[2]);
-  const f=x=>Math.round(clamp(x,0,1)*255).toString(16).padStart(2,'0');
   return '#'+f(rgb[0])+f(rgb[1])+f(rgb[2]);
+}
+
+/* ---------------------------------------------------------------------
+   shadeLevel — a voice's Shade as a grey level 0..1 (SHADES), or null
+   when it is 'colour' (then its hue, set or picked, applies)
+   --------------------------------------------------------------------- */
+function shadeLevel(v){
+  const sh=v && v.shade; return sh && sh!=='colour' && TUNING.SHADES[sh]!=null ? TUNING.SHADES[sh] : null;
 }
 
 /* ---------------------------------------------------------------------
    applyPins — on a picture, each voice with its hue set has its colour
    centre turned to that hue (keeping the picked saturation and brightness,
    raised to PIN_MIN_SAT and kept inside PIN_VAL), so the voice listens to
-   that hue in the picture instead of the colour k-means found. Run after
+   that hue in the picture instead of the colour k-means found; a voice
+   with a Shade listens for that black, grey or white instead. Run after
    every k-means step so the other colours settle around it
    --------------------------------------------------------------------- */
 function applyPins(){
   const c=A.centers;
   for(let k=0;k<K;k++){
-    const v=state.voices[k]; if(!v || !v.hueSet) continue;
+    const v=state.voices[k]; if(!v) continue;
+    const sh=shadeLevel(v); if(sh!=null){ c[k*3]=c[k*3+1]=c[k*3+2]=sh; continue; }   // black / grey / white
+    if(!v.hueSet) continue;
     const hv=rgb2hsv(c[k*3],c[k*3+1],c[k*3+2]);
     const rgb=hsv2rgb(((v.hue%360)+360)%360, Math.max(hv[1], TUNING.PIN_MIN_SAT), clamp(hv[2], TUNING.PIN_VAL[0], TUNING.PIN_VAL[1]));
     c[k*3]=rgb[0]; c[k*3+1]=rgb[1]; c[k*3+2]=rgb[2];
@@ -2076,12 +2091,12 @@ function buildGUI(){
         <select data-path="voices.${i}.rate" aria-label="Voice ${i+1} rate">${Object.keys(RATES).map(r=>`<option>${r}</option>`).join('')}</select>
       </div>
       ${rng('Low','voices.'+i+'.low',24,96,1,'midi')}${rng('High','voices.'+i+'.high',30,108,1,'midi')}
-      ${rng('Level','voices.'+i+'.level',0,1,0.01,'pct')}<div class="huerow">${rng('Hue','voices.'+i+'.hue',0,359,1,'deg')}${tog('Set',`voices.${i}.hueSet`)}</div>${rng('Hue width','voices.'+i+'.hueWidth',5,180,5,'hue')}${rng('Note length','voices.'+i+'.len',0.1,2,0.05,'pct')}
+      ${rng('Level','voices.'+i+'.level',0,1,0.01,'pct')}<div class="huerow">${rng('Hue','voices.'+i+'.hue',0,359,1,'deg')}${tog('Set',`voices.${i}.hueSet`)}</div>${sel('Shade','voices.'+i+'.shade',[['colour','colour (hue above)'],['black','black'],['grey','grey'],['white','white']])}${rng('Hue width','voices.'+i+'.hueWidth',5,180,5,'hue')}${rng('Note length','voices.'+i+'.len',0.1,2,0.05,'pct')}
       <div class="row">${tog('Hold — sustain while the shape runs',`voices.${i}.hold`)}</div>
       ${sel('Polyphony','voices.'+i+'.poly',[[1,'1'],[2,'2'],[3,'3'],[4,'4']],true)}
     </div>`;
   }
-  $('voicesPb').innerHTML = vh + `<p class="note">Each voice plays one picture colour (darkest → voice 1). Height → pitch, size → loudness, outlines → brightness, position → pan. Drawn = one gliding Oramics tone. Hue: Set fixes the voice's colour to the chosen hue, so it listens for that hue in the picture (on paper its pen draws in it); moving the slider sets it, Set off goes back to the picked colour. Hue width narrows which shades count as the voice's colour (all = every pixel nearest it). Solo: only soloed voices sound. Note length: 100% is the normal length; lower is staccato, higher overlaps (no effect on drawn voices). Hold (notes mode): a shape sounds as one note for as long as it runs, so a flat line is a sustained tone instead of a note on every rate step; Note length doesn't apply to held notes; on a sloped line each note lasts only while the line stays at its height.</p>`;
+  $('voicesPb').innerHTML = vh + `<p class="note">Each voice plays one picture colour (darkest → voice 1). Height → pitch, size → loudness, outlines → brightness, position → pan. Drawn = one gliding Oramics tone. Hue: Set fixes the voice's colour to the chosen hue, so it listens for that hue in the picture (on paper its pen draws in it); moving the slider sets it, Set off goes back to the picked colour. Shade: black, grey or white makes the voice listen for (and draw in) that shade instead of a hue; colour uses the hue. Hue width narrows which shades count as the voice's colour (all = every pixel nearest it). Solo: only soloed voices sound. Note length: 100% is the normal length; lower is staccato, higher overlaps (no effect on drawn voices). Hold (notes mode): a shape sounds as one note for as long as it runs, so a flat line is a sustained tone instead of a note on every rate step; Note length doesn't apply to held notes; on a sloped line each note lasts only while the line stays at its height.</p>`;
 }
 
 /* ---------------------------------------------------------------------
@@ -2100,7 +2115,8 @@ function syncUI(){
     else el.value=String(v);
   });
   document.querySelectorAll('output[data-out]').forEach(o=>{ o.textContent=FMT[o.dataset.fmt](getPath(o.dataset.out)); });
-  for(let i=0;i<K;i++) $('voice'+i).classList.toggle('off', !state.voices[i].on || !heard(i));
+  for(let i=0;i<K;i++){ $('voice'+i).classList.toggle('off', !state.voices[i].on || !heard(i));
+    const hr=$('voice'+i).querySelector('.huerow'); if(hr) hr.classList.toggle('dim', shadeLevel(state.voices[i])!=null); }
   updateSwatches(); applyMix(); updatePens();
   const tp=$('toolPen'), te=$('toolEraser'); if(tp){ tp.setAttribute('aria-pressed', state.pen.tool==='pen'?'true':'false'); te.setAttribute('aria-pressed', state.pen.tool==='eraser'?'true':'false'); }
 }
@@ -2120,6 +2136,8 @@ function onControl(el){
   if(p==='pen.ground'){ drawPaperGround(); A.fresh=true; }
   const hm=/^voices\.(\d)\.(hue|hueSet)$/.exec(p);
   if(hm) voiceHueChanged(+hm[1], hm[2]);
+  const sm=/^voices\.(\d)\.shade$/.exec(p);
+  if(sm) voiceShadeChanged(+sm[1]);
   if(p==='staff.clef') ST.first=true;
   if(p==='harmony.root'||p==='harmony.scale'||p==='harmony.affect'){ if(!state.harmony.affect) setKey(state.harmony.root, state.harmony.scale,''); }
   syncUI();
@@ -2128,16 +2146,31 @@ function onControl(el){
 /* ---------------------------------------------------------------------
    voiceHueChanged — a voice's Hue slider or Set toggle moved. Turning Set
    on starts from the colour the voice has now (no jump); moving the
-   slider turns Set on. The palette is re-pinned on the next frame, and on
+   slider turns Set on. The palette is re-pinned on the next frame (Set
+   off: the colour drifts back to the picture's own, other voices keep
+   theirs; Re-pick starts all over), and on
    paper the voice's existing strokes are recoloured so they keep playing
    --------------------------------------------------------------------- */
 function voiceHueChanged(k, what){
   const v=state.voices[k];
   if(what==='hueSet' && v.hueSet) v.hue=Math.round(A.hue[k]||0);
-  if(what==='hue') v.hueSet=true;
-  if(!v.hueSet && SRC.kind!=='paper') A.fresh=true;     // back to the picture's own pick
+  if(what==='hue'){ v.hueSet=true; if(v.shade && v.shade!=='colour') v.shade='colour'; }   // moving the hue means colour
   A.repin=true;
   recolorStrokes(k);
+}
+
+/* ---------------------------------------------------------------------
+   voiceShadeChanged — a voice's Shade menu moved: re-pin the palette,
+   recolour its paper strokes, and on paper warn when the shade is the
+   ground's colour (those lines would be taken for paper and play nothing)
+   --------------------------------------------------------------------- */
+function voiceShadeChanged(k){
+  const v=state.voices[k];
+  A.repin=true;
+  recolorStrokes(k);
+  const gr=groundRgb(), sh=shadeLevel(v);
+  if(gr && sh!=null){ const d=(gr[0]-sh)**2+(gr[1]-sh)**2+(gr[2]-sh)**2;
+    if(d<TUNING.GROUND_TOL*4) toast(`Voice ${k+1} is ${v.shade} on a ${groundName()} ground: its lines won't play. Pick another ground in the Pen panel.`); }
 }
 
 /* ---------------------------------------------------------------------
