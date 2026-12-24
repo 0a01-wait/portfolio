@@ -170,11 +170,13 @@ body.penmode #view{cursor:crosshair;touch-action:none}
       <label for="fileIn" class="btn" id="fileBtn" role="button" tabindex="0">Choose image or video…</label>
       <p class="note" id="srcNote">Drop an image or video on the picture, or pick one above.</p>
       <div class="row"><button class="tog" type="button" data-path="view.overlays" aria-pressed="true">Overlays</button><button class="tog" type="button" data-path="view.staff" aria-pressed="false">Staff</button><button class="btn" type="button" id="repick">Re-pick colours</button></div>
+      <div class="row"><button class="tog" type="button" data-path="auto.setup" aria-pressed="true">New picture sets itself up</button><button class="btn" type="button" id="setupBtn">Set up from picture</button></div>
+      <p class="note" id="setupNote" aria-live="polite"></p>
       <label class="ctl"><span class="cl">Detail</span><input type="range" data-path="view.detail" min="0" max="1" step="0.01" aria-describedby="detailNote"><output data-out="view.detail" data-fmt="pct"></output></label>
       <p class="note" id="detailNote">How small a shape can still sound. Low: only big shapes play. High: small shapes and specks play too, busier.</p>
       <div class="pal" id="palList" role="group" aria-label="The picture's colours, one per voice: tap one to turn its voice on or off, or Solo to hear it alone"></div>
       <div class="row" style="margin-top:10px"><button class="btn" type="button" id="resetAll">Reset all</button><button class="btn" type="button" id="resetUndo" hidden>Undo reset</button></div>
-      <p class="note">Puts every setting back to its default: voices, clock, harmony, style, feel, mix, octave, staff and pen, and clears the drawing. The picture stays; your saved presets are kept.</p>
+      <p class="note">Reset all puts every setting back to its default: voices, clock, harmony, style, feel, mix, octave, staff and pen, and clears the drawing. The picture stays and sets itself up again; your saved presets are kept.</p>
     </div></section>
 
     <section class="panel"><button class="ph" aria-expanded="true">Pen</button><div class="pb" id="penPb"></div></section>
@@ -203,7 +205,7 @@ body.penmode #view{cursor:crosshair;touch-action:none}
     <button class="btn" id="viewBtn" type="button" title="Cycle views (G)">G</button>
     <div id="startOv">
       <h1>Oramic</h1>
-      <p>The picture is the score. A scan line reads its colours; each colour is a voice, height is pitch, size is loudness, outlines brighten the tone.</p>
+      <p>The picture is the score. A scan line reads its colours; each colour is a voice, height is pitch, width is length, size and contrast are loudness, outlines brighten the tone.</p>
       <button class="btn play" id="startBtn" type="button">Start sound</button>
       <p style="font-size:13px">Space play/stop · G views · O overlays · K staff · , . octave · 1–5 voices · drop a file to play it</p>
     </div>
@@ -246,6 +248,24 @@ const TUNING = {
   HOLD_DRIFT: 2,         // Hold: rows (analysis px) a held line may wander per step and still count as the same line, while its pitch stays the same; 0–4
   PAPER_POLY: 6,         // on paper, each voice can sound at least this many drawn lines at once (its Polyphony setting if higher); 2–12
   HOLD_GAP: 0.97,        // Hold: a held note sounds this share of its shape's length, leaving a hair of space before the next; 0.9–1.0
+  SETUP_MERGE: 0.085,    // picture setup: two picked colours closer than this (Oklab) are one, played by one voice; 0.05–0.15
+  SETUP_SHAPE: 0.002,    // …smallest patch of a colour counted as a shape, share of the picture; 0.001–0.01
+  SETUP_SHAPES_FULL: 45, // …this many shapes read as fully busy; 20–90
+  SETUP_EDGE: 0.12,      // …outline strength that counts as an edge; 0.06–0.3
+  SETUP_EDGE_FULL: 0.34, // …share of the picture on edges that reads as fully busy; 0.2–0.6
+  SETUP_MOTION_FULL: 0.1,// …the analyser's motion that reads as all movement; 0.05–0.3
+  SETUP_BPM: [58, 138],  // …tempo of the calmest and the busiest picture; 40–180
+  SETUP_WIDE: 3,         // …a colour whose shapes are at least this many beats wide gets an instrument that sustains, a narrower one a struck instrument; 1–6
+  SETUP_PLAIN: 0.4,      // …under this busyness a lead with fewer than 3 shapes walks inside its shape instead of holding one note; 0.2–0.6
+  SETUP_LOOK_MS: 3000,   // …a video is looked at again this long after it opens, now that its movement is known; 1000–8000
+  HOLD_WOBBLE: 1,        // a held shape's note lasts while its middle stays within this many scale notes; 0–3 (0 = every step of a slope is a new note)
+  HOLD_MOVING: 16,       // on video and the demos, the longest a held note is set for, in 16ths (the shape may have gone by then); 4–32
+  WALK_REST: 0.18,       // walk mode: share of its steps left silent, the same ones every sweep; 0–0.5
+  BASS_SUB: 0.2,         // bass: loudness of the part an octave under the note, which small speakers can't play; 0–0.5
+  BASS_OPEN: 2.6,        // bass: how far its filter stays open as a note goes on, × the note's frequency; 1.5 (round) – 5 (bright)
+  CROWD_LOW: 52,         // below this MIDI note two voices keep a fifth apart, so the low end stays clear; 40–60
+  CLEAR_REACH: 7,        // a note another voice is playing may move this many semitones to a free one; 3–12
+  CONTRAST_FULL: 0.5,    // colour difference between a shape and its surroundings (RGB distance) that plays at full loudness; 0.3–0.9
   STOP_RELEASE: 0.12,    // on Stop, notes still sustaining (long held ones) fade out with this time constant (s); 0.03–0.5
   GLIDE: 0.06,           // drawn-mode pitch glide time constant (s); 0.01–0.3
   REVERB_SECONDS: 2.6,   // generated reverb tail; 1–5
@@ -312,6 +332,17 @@ const TIMBRES = ['sine','pluck','bell','pad','lead','bass'];
 const RATES = {'1/16':1,'1/8':2,'1/4':4,'1/2':8,'1 bar':16};
 
 /* ---------------------------------------------------------------------
+   voiceDef — one voice's settings from its instrument, range, step,
+   level and polyphony; the rest at their defaults. hold: a shape's width
+   is its note's length. joins: while the voice is off, the voice that
+   plays its colour too (picture setup: two shades of one colour), or -1
+   --------------------------------------------------------------------- */
+function voiceDef(timbre, low, high, rate, level, poly){
+  return {on:true, mode:'notes', timbre, low, high, rate, level, poly, followOct:true, hueWidth:180, hue:0, hueSet:false,
+    shade:'colour', solo:false, len:1, hold:true, joins:-1, job:''};
+}
+
+/* ---------------------------------------------------------------------
    defaultState — the full settings object (everything a preset holds)
    --------------------------------------------------------------------- */
 function defaultState(){
@@ -326,12 +357,13 @@ function defaultState(){
     staff:{clef:'auto', bars:2},
     pen:{onPicture:false, voice:0, tool:'pen', width:0.02, bright:1, snapNotes:true, snapBeats:false, ground:'auto'},
     paper:{strokes:[]},
+    auto:{setup:true},
     voices:[
-      {on:true, mode:'notes', timbre:'bass',  low:33, high:52, rate:'1/4', level:0.85, poly:1, followOct:true, hueWidth:180, hue:0, hueSet:false, shade:'colour', solo:false, len:1, hold:false},
-      {on:true, mode:'notes', timbre:'pad',   low:48, high:69, rate:'1/2', level:0.6,  poly:2, followOct:true, hueWidth:180, hue:0, hueSet:false, shade:'colour', solo:false, len:1, hold:true},
-      {on:true, mode:'notes', timbre:'pluck', low:55, high:79, rate:'1/8', level:0.75, poly:2, followOct:true, hueWidth:180, hue:0, hueSet:false, shade:'colour', solo:false, len:1, hold:false},
-      {on:true, mode:'notes', timbre:'bell',  low:64, high:88, rate:'1/8', level:0.6,  poly:2, followOct:true, hueWidth:180, hue:0, hueSet:false, shade:'colour', solo:false, len:1, hold:false},
-      {on:true, mode:'notes', timbre:'lead',  low:60, high:84, rate:'1/16',level:0.45, poly:1, followOct:true, hueWidth:180, hue:0, hueSet:false, shade:'colour', solo:false, len:1, hold:false}
+      voiceDef('bass', 45, 62, '1/4', 0.85, 1),
+      voiceDef('pad',  50, 69, '1/2', 0.6,  2),
+      voiceDef('sine', 57, 76, '1/8', 0.75, 2),
+      voiceDef('lead', 62, 81, '1/8', 0.4,  1),
+      voiceDef('bell', 69, 88, '1/8', 0.6,  2)
     ]
   };
 }
@@ -343,11 +375,11 @@ const BUILTIN = {
     mix:{reverb:0.42},
     voices:[{mode:'drawn', timbre:'bass'},{mode:'drawn', timbre:'pad'},{mode:'drawn', timbre:'sine'},{mode:'notes', timbre:'bell', rate:'1/4'},{mode:'drawn', timbre:'lead', level:0.3}]},
   'Canon': {clock:{bpm:100, barsPerSweep:8}, style:{kind:'canon', canonDelay:4, canonInterval:4},
-    voices:[{timbre:'pluck', low:52, high:76, rate:'1/8', poly:1},{timbre:'bell', rate:'1/8', poly:1},{timbre:'pluck', rate:'1/8', poly:1},{timbre:'sine', rate:'1/8', poly:1},{timbre:'lead', rate:'1/8', poly:1}]},
+    voices:[{timbre:'pluck', low:52, high:76, rate:'1/8', poly:1, hold:false},{timbre:'bell', low:55, high:79, rate:'1/8', poly:1, hold:false},{timbre:'pluck', rate:'1/8', poly:1, hold:false},{timbre:'sine', rate:'1/8', poly:1, hold:false},{timbre:'lead', rate:'1/8', poly:1, hold:false}]},
   'Glass': {clock:{bpm:112, barsPerSweep:8, swing:0}, style:{kind:'glass', glassMaxHold:4},
-    voices:[{timbre:'bass', rate:'1/2'},{timbre:'pluck', low:57, high:76},{timbre:'pluck', low:62, high:84},{timbre:'bell', level:0.45},{timbre:'pad', low:48, high:67, level:0.4}]},
+    voices:[{timbre:'bass', rate:'1/2', hold:false},{timbre:'pluck', low:57, high:76, level:0.75, hold:false},{timbre:'pluck', low:62, high:84, hold:false},{timbre:'bell', low:64, high:88, level:0.45, hold:false},{timbre:'pad', low:48, high:67, level:0.4, hold:false}]},
   'Night bells': {clock:{bpm:72, swing:0.2}, mix:{reverb:0.55},
-    voices:[{timbre:'bass', rate:'1/2'},{timbre:'pad', rate:'1 bar'},{timbre:'bell', rate:'1/4'},{timbre:'bell', rate:'1/8', low:72, high:96},{on:false}]}
+    voices:[{timbre:'bass', rate:'1/2'},{timbre:'pad', rate:'1 bar'},{timbre:'bell', rate:'1/4', hold:false},{timbre:'bell', rate:'1/8', low:72, high:96, level:0.6, hold:false},{on:false}]}
 };
 
 let state = defaultState();
@@ -600,19 +632,27 @@ function analyse(src, sw, sh){
 
   // label every pixel and gather per-colour stats
   const cnt=new Float32Array(K), sx=new Float32Array(K), se=new Float32Array(K), c=A.centers;
-  const gr=groundRgb(), tol=TUNING.GROUND_TOL, hw=hueWidths();
+  const gr=groundRgb(), tol=TUNING.GROUND_TOL, hw=hueWidths(), jn=joinMap();
   for(let i=0;i<n;i++){
     const r=A.r[i], g=A.g[i], b=A.b[i]; let best=0, bd=1e9;
     let dg0=1e9; if(gr){ const dr=r-gr[0], dg=g-gr[1], db=b-gr[2]; dg0=dr*dr+dg*dg+db*db; if(dg0<tol){ A.lab[i]=NONE; continue; } }
     for(let k=0;k<K;k++){ const dr=r-c[k*3], dg=g-c[k*3+1], db=b-c[k*3+2]; const d=dr*dr+dg*dg+db*db; if(d<bd){bd=d;best=k;} }
     if(dg0<bd){ A.lab[i]=NONE; continue; }   // paper: nearer the ground than any pen (a stroke's soft edge)
     if(hw[best]<180 && !hueFits(best,r,g,b,hw[best])){ A.lab[i]=NONE; continue; }   // outside the voice's hue width
+    best=jn[best];
     A.lab[i]=best; cnt[best]++; sx[best]+=(i%w)/w; se[best]+=A.edge[i];
   }
   for(let k=0;k<K;k++){ A.area[k]=cnt[k]/n; A.meanX[k]= cnt[k]?sx[k]/cnt[k]:0.5; A.edgeK[k]= cnt[k]?se[k]/cnt[k]:0; }
   if(state.view.overlays && viewIdx!==2) buildOverlay(src);
   A.frame++; A.ready=true;
+  setupLook();
 }
+
+/* ---------------------------------------------------------------------
+   joinMap — for each colour, the voice whose shape it is part of: itself,
+   or while its voice is off and joined to another, that one
+   --------------------------------------------------------------------- */
+const joinMap = () => state.voices.map((v,k)=> !v.on && v.joins>=0 && v.joins<K && state.voices[v.joins].on ? v.joins : k);
 
 /* ---------------------------------------------------------------------
    hueWidths — each voice's hue width in degrees (180 = no limit, the
@@ -654,12 +694,12 @@ function buildOverlay(src){
   A.ovSrcCtx.drawImage(src, 0, 0, w, h);
   let px; try{ px=A.ovSrcCtx.getImageData(0,0,w,h).data; }catch(e){ return; }
   if(!ovLab || ovLab.length!==n) ovLab=new Uint8Array(n);
-  const gr=groundRgb(), tol=TUNING.GROUND_TOL, hw=hueWidths();
+  const gr=groundRgb(), tol=TUNING.GROUND_TOL, hw=hueWidths(), jn=joinMap();
   for(let i=0;i<n;i++){
     const r=px[i*4]/255, g=px[i*4+1]/255, b=px[i*4+2]/255; let best=0, bd=1e9;
     let dg0=1e9; if(gr){ const dr=r-gr[0], dg=g-gr[1], db=b-gr[2]; dg0=dr*dr+dg*dg+db*db; if(dg0<tol){ ovLab[i]=NONE; continue; } }
     for(let k=0;k<K;k++){ const dr=r-c[k*3], dg=g-c[k*3+1], db=b-c[k*3+2]; const dd=dr*dr+dg*dg+db*db; if(dd<bd){bd=dd;best=k;} }
-    ovLab[i]= dg0<bd ? NONE : (hw[best]<180 && !hueFits(best,r,g,b,hw[best])) ? NONE : best;
+    ovLab[i]= dg0<bd ? NONE : (hw[best]<180 && !hueFits(best,r,g,b,hw[best])) ? NONE : jn[best];
   }
   for(let k=0;k<K;k++){ const m=/rgb\((\d+),(\d+),(\d+)\)/.exec(A.disp[k]||'rgb(200,200,200)'); rgbCache[k]=[+m[1],+m[2],+m[3]]; }
   const L=ovLab;
@@ -706,8 +746,59 @@ function readColumn(x0, x1){
       }
     }
   }
-  for(const runs of out) runs.sort((a,b)=>b.len-a.len);
+  const xm=(xa+xb-1)>>1;
+  for(const runs of out){ for(const r of runs) r.con=runContrast(r, xm); runs.sort((a,b)=>b.len-a.len); }
   return out;
+}
+
+/* ---------------------------------------------------------------------
+   runContrast — how much a shape stands out where the line crosses it,
+   0..1: the colour difference between its middle and the picture just
+   above and just below it (0.4 when it fills the whole height)
+   --------------------------------------------------------------------- */
+function runContrast(r, x){
+  const w=A.w, h=A.h, at=y=>{ const p=y*w+x; return [A.r[p],A.g[p],A.b[p]]; };
+  const m=at(clamp(Math.floor(r.cy*h),0,h-1)); let sum=0, n=0;
+  for(const y of [r.y0-2, r.y1+2]){ if(y<0||y>=h) continue; const o=at(y); sum+=Math.hypot(m[0]-o[0],m[1]-o[1],m[2]-o[2]); n++; }
+  return n ? clamp(sum/n/TUNING.CONTRAST_FULL,0,1) : 0.4;
+}
+
+/* ---------------------------------------------------------------------
+   columnAt — readColumn for scan step p of N, kept until the next
+   analysis frame (a held note looks along its whole shape)
+   --------------------------------------------------------------------- */
+const COLS={frame:-1, N:0, c:[]};
+function columnAt(p, N){
+  if(COLS.frame!==A.frame || COLS.N!==N){ COLS.frame=A.frame; COLS.N=N; COLS.c=[]; }
+  const bw=A.w/N; return COLS.c[p] || (COLS.c[p]=readColumn(p*bw, (p+1)*bw));
+}
+
+/* ---------------------------------------------------------------------
+   overlapRun — the run in `runs` that carries on from rows y0..y1: the one
+   sharing the most rows with them, or null
+   --------------------------------------------------------------------- */
+function overlapRun(runs, y0, y1){
+  let best=null, bo=0;
+  for(const r of runs){ const o=Math.min(r.y1,y1)-Math.max(r.y0,y0)+1; if(o>bo){ bo=o; best=r; } }
+  return best;
+}
+
+/* ---------------------------------------------------------------------
+   shapeExtent — how long a held note on run r lasts, in scan steps: the
+   shape is followed to the right until it ends or its middle has moved
+   more than HOLD_WOBBLE scale notes. If it goes on at another pitch, the
+   note is stretched to the voice's next step, where the new pitch starts
+   --------------------------------------------------------------------- */
+function shapeExtent(k, v, r, midi, step, pos, N, rate){
+  const most=Math.min(N-pos, SRC.kind==='image' ? N : TUNING.HOLD_MOVING), i0=nearestIdx(midi);
+  let cur=r, s=1;
+  for(; s<most; s++){
+    const nx=overlapRun(columnAt(pos+s,N)[k], cur.y0, cur.y1);
+    if(!nx) return s;
+    if(Math.abs(nearestIdx(pitchFor(v,nx.cy))-i0)>TUNING.HOLD_WOBBLE){ const to=Math.ceil((step+s)/rate)*rate-step; return clamp(to,1,most); }
+    cur=nx;
+  }
+  return s;
 }
 
 /* ---------------------------------------------------------------------
@@ -926,8 +1017,8 @@ function playNote(timbre, midi, t, dur, vel, bright, pan){
       flt.frequency.value=fcap(f*(2.5+6*bright)); flt.Q.value=3;
       break; }
     case 'bass': {
-      osc('sawtooth', f, 0.6); osc('square', f/2, 0.4);
-      flt.frequency.setValueAtTime(fcap(f*(3+7*bright)), t); flt.frequency.setTargetAtTime(fcap(f*(1.5+2*bright)), t+0.005, 0.12); flt.Q.value=2;
+      osc('sawtooth', f, 0.72); osc('square', f/2, TUNING.BASS_SUB);
+      flt.frequency.setValueAtTime(fcap(f*(3+7*bright)), t); flt.frequency.setTargetAtTime(fcap(f*(TUNING.BASS_OPEN+2*bright)), t+0.005, 0.12); flt.Q.value=1.6;
       break; }
     default: { osc('sine', f, 1); osc('sine', f*2, 0.08*bright); }
   }
@@ -938,7 +1029,20 @@ function playNote(timbre, midi, t, dur, vel, bright, pan){
   S.active++;
   const live={amp, oscs, sustainEnd:t+dur}; S.live.add(live);
   oscs[0].onended=()=>{ S.active--; S.live.delete(live); try{ amp.disconnect(); pn&&pn.disconnect(); }catch(e){} };
-  return true;
+  return live;
+}
+
+/* ---------------------------------------------------------------------
+   cutNote — ends a note that is still sustaining at time t (a newer shape
+   takes its place), with a short fade
+   --------------------------------------------------------------------- */
+function cutNote(live, t){
+  if(!live || !S.ctx || live===true || live.sustainEnd<=t) return;
+  const g=live.amp.gain, r=0.05;
+  try{ if(g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t); else { g.cancelScheduledValues(t); } }catch(e){}
+  g.setTargetAtTime(0, t, r);
+  for(const o of live.oscs){ try{ o.stop(t+r*7); }catch(e){} }
+  live.sustainEnd=t;
 }
 
 /* ---------------------------------------------------------------------
@@ -973,6 +1077,181 @@ function updateDrawn(i, freq, gain, bright, pan, t){
 }
 
 /* =====================================================================
+   PICTURE SETUP — a new picture sets up its own music, so it doesn't play
+   with the last one's. Worked out from the picture alone (nothing random):
+     how busy it is, and in a video how much moves   tempo and note values
+     how many different colours it has               how many voices
+     what each colour is like                        that voice's job: the
+        most striking leads, the darkest of the rest is the bass, the
+        largest the pad, then bells and a second line
+     how wide its shapes are                         an instrument that
+        sustains (wide) or is struck (narrow)
+   The key is the picture's too, every bar, through Affect. A preset named
+   after the picture wins; "New picture sets itself up" off keeps the
+   settings there are. What isn't touched: mix, octave, view, staff, pen.
+   ===================================================================== */
+const SETUP={want:false, second:0, sig:''};
+
+/* ---------------------------------------------------------------------
+   oklab — r,g,b in 0..1 → [L,a,b], where distance is how different two
+   colours look
+   --------------------------------------------------------------------- */
+function oklab(r,g,b){
+  const f=c=>c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4), R=f(r), G=f(g), B=f(b);
+  const l=Math.cbrt(0.4122214708*R+0.5363325363*G+0.0514459929*B), m=Math.cbrt(0.2119034982*R+0.6806995451*G+0.1073969566*B), s=Math.cbrt(0.0883024619*R+0.2817188376*G+0.6299787005*B);
+  return [0.2104542553*l+0.7936177850*m-0.0040720468*s, 1.9779984951*l-2.4285922050*m+0.4505937099*s, 0.0259040371*l+0.7827717662*m-0.8086757660*s];
+}
+
+/* ---------------------------------------------------------------------
+   measurePicture — what the setup goes by, from the analysis just made.
+   Colours: each voice's picked colour, with those that look alike joined
+   to the larger one (and one too small to count, to the one nearest it),
+   and for each that is left its share, how striking it is (colourfulness ×
+   √share), how many separate shapes it makes and how wide a shape
+   typically is (share of the picture). Whole picture: busy, contrast,
+   vivid, motion, 0..1. blank: nothing to go on (black, one flat tone)
+   --------------------------------------------------------------------- */
+function measurePicture(){
+  const w=A.w, h=A.h, n=w*h, c=A.centers, T=TUNING;
+  const lab=[...Array(K)].map((_,k)=>oklab(c[k*3],c[k*3+1],c[k*3+2])), dist=(a,b)=>Math.hypot(lab[a][0]-lab[b][0],lab[a][1]-lab[b][1],lab[a][2]-lab[b][2]);
+  // every pixel's nearest colour, whatever voice is off or joined just now
+  const near=new Uint8Array(n), cnt=new Array(K).fill(0);
+  for(let i=0;i<n;i++){ let b=0, bd=1e9; for(let k=0;k<K;k++){ const x=A.r[i]-c[k*3], y=A.g[i]-c[k*3+1], z=A.b[i]-c[k*3+2], d=x*x+y*y+z*z; if(d<bd){bd=d;b=k;} } near[i]=b; cnt[b]++; }
+  // like colours together, the closest pair first
+  const join=[...Array(K).keys()], alive=join.filter(k=>cnt[k]>0), share=k=>cnt[k]/n;
+  const into=(a,b)=>{ cnt[b]+=cnt[a]; cnt[a]=0; for(let k=0;k<K;k++) if(join[k]===a) join[k]=b; alive.splice(alive.indexOf(a),1); };
+  for(;;){
+    let p=null, bd=T.SETUP_MERGE;
+    for(const a of alive) for(const b of alive) if(a<b && dist(a,b)<bd){ bd=dist(a,b); p=[a,b]; }
+    if(!p) break;
+    share(p[0])<share(p[1]) ? into(p[0],p[1]) : into(p[1],p[0]);
+  }
+  for(const k of [...alive]) if(alive.length>1 && share(k)<T.MIN_COLOR_AREA) into(k, alive.filter(b=>b!==k).sort((a,b)=>dist(k,a)-dist(k,b))[0]);
+  const L=new Uint8Array(n); for(let i=0;i<n;i++) L[i]=join[near[i]];
+  // shapes, and the width of the run a typical pixel is in
+  const shapes=new Array(K).fill(0), seen=new Uint8Array(n), least=Math.max(4,n*T.SETUP_SHAPE), stack=[];
+  for(let i=0;i<n;i++){ if(seen[i]) continue;
+    let size=0; const k=L[i]; stack.push(i); seen[i]=1;
+    while(stack.length){ const p=stack.pop(), x=p%w; size++;
+      for(const q of [x>0?p-1:-1, x<w-1?p+1:-1, p-w, p+w]) if(q>=0 && q<n && !seen[q] && L[q]===k){ seen[q]=1; stack.push(q); } }
+    if(size>=least) shapes[k]++; }
+  const w1=new Array(K).fill(0), w2=new Array(K).fill(0);
+  for(let y=0;y<h;y++) for(let x=0;x<w;){ const k=L[y*w+x]; let e=x; while(e<w && L[y*w+e]===k) e++; w1[k]+=e-x; w2[k]+=(e-x)*(e-x); x=e; }
+  let sl=0, sl2=0, chroma=0, edges=0, top=0;
+  for(let i=0;i<n;i++){ const l=A.lum[i]; sl+=l; sl2+=l*l; top=Math.max(top,l); chroma+=Math.max(A.r[i],A.g[i],A.b[i])-Math.min(A.r[i],A.g[i],A.b[i]); if(A.edge[i]>T.SETUP_EDGE) edges++; }
+  const sd=Math.sqrt(Math.max(0,sl2/n-(sl/n)*(sl/n))), total=shapes.reduce((a,b)=>a+b,0);
+  const colours=alive.map(k=>({k, share:share(k), light:lab[k][0], strike:(Math.hypot(lab[k][1],lab[k][2])+0.01)*Math.sqrt(share(k)), shapes:shapes[k], wide:w1[k]?w2[k]/w1[k]/w:0}));
+  return {join, colours, blank: top<0.1 || (sd<0.012 && colours.length<2),
+    busy:clamp(0.65*clamp(edges/n/T.SETUP_EDGE_FULL,0,1)+0.35*clamp(total/T.SETUP_SHAPES_FULL,0,1),0,1),
+    contrast:clamp(sd/0.25,0,1), vivid:clamp(chroma/n/0.45,0,1), motion: SRC.kind==='video' ? clamp(A.motion/T.SETUP_MOTION_FULL,0,1) : 0};
+}
+
+/* ---------------------------------------------------------------------
+   planMusic — the measurements turned into settings: tempo, how many bars
+   the line takes to cross, and a job for each colour. Registers are kept
+   apart by job, bass low to bells high. Returns {bpm, sweep, voices: one
+   per colour or null, words: a line for the source panel}
+   --------------------------------------------------------------------- */
+function planMusic(m){
+  const T=TUNING, e=clamp(0.72*m.busy+0.13*m.vivid+0.15*m.contrast*m.busy+0.55*m.motion,0,1);
+  const bpm=Math.round((T.SETUP_BPM[0]+(T.SETUP_BPM[1]-T.SETUP_BPM[0])*e)/2)*2;
+  const total=m.colours.reduce((a,c)=>a+c.shapes,0), sweep = total>30 || e<0.12 ? 4 : 2, beats=4*sweep;
+  // who does what
+  const left=[...m.colours], take=f=>left.length?left.splice(left.reduce((b,_,i)=>f(left[i])>f(left[b])?i:b,0),1)[0]:null;
+  const jobs=[['lead',take(c=>c.strike)],['bass',take(c=>-c.light)],['pad',take(c=>c.share)],['bells',take(c=>c.strike)],['second',take(c=>c.strike)]];
+  const voices=new Array(K).fill(null), used=new Set();
+  // the first instrument on the list nobody has yet
+  const pick=list=>{ const t=list.find(x=>!used.has(x))||list[0]; used.add(t); return t; };
+  for(const [job,c] of jobs){
+    if(!c) continue;
+    const wide=c.wide*beats>=T.SETUP_WIDE; let v;
+    if(job==='lead'){
+      v=voiceDef(wide ? pick(e<0.5?['sine','lead']:['lead','sine']) : pick(e<0.3?['bell','pluck']:['pluck','bell']), 62, 81, e<0.22?'1/4':e<0.95?'1/8':'1/16', 0.75, 1);
+      if(c.shapes<3 && m.busy<T.SETUP_PLAIN) v.mode='walk';
+    } else if(job==='bass'){ used.add('bass'); v=voiceDef('bass', 45, 60, e<0.22?'1 bar':e<0.45?'1/2':'1/4', 0.85, 1); }
+    else if(job==='pad'){ used.add('pad'); v=voiceDef('pad', 52, 69, e<0.3?'1 bar':'1/2', 0.6, 2); }
+    else if(job==='bells') v=voiceDef(wide ? pick(['sine','lead','pad']) : pick(['bell','pluck']), 70, 88, e<0.45?'1/2':'1/4', 0.55, e<0.6?2:1);
+    else v=voiceDef(wide ? pick(['sine','lead','pad']) : pick(['pluck','bell']), 57, 74, e<0.35?'1/2':e<0.9?'1/4':'1/8', 0.6, 1);
+    if(v.timbre==='lead') v.level*=0.6;                         // a square wave carries
+    v.job=job; voices[c.k]=v;
+  }
+  for(let k=0;k<K;k++) if(!voices[k]){ voices[k]=voiceDef('sine',57,76,'1/4',0.6,1); voices[k].on=false; voices[k].joins=m.join[k]!==k?m.join[k]:-1; }
+  const n=m.colours.length;
+  return {bpm, sweep, voices, short:`${bpm} bpm, ${n} voice${n>1?'s':''}`,
+    words:`From this picture: ${bpm} bpm, ${sweep} bars a sweep, ${n} voice${n>1?'s':''}. `+m.colours.map(c=>c.k).sort().map(k=>`${k+1} ${voices[k].job}${voices[k].mode==='walk'?', walking':''} ${voices[k].timbre===voices[k].job?'':`(${voices[k].timbre})`}`.trim()).join(' · ')+'.'};
+}
+
+/* ---------------------------------------------------------------------
+   settingsSig — the musical settings as text, to tell whether anything was
+   changed by hand since a setup (a voice's hue slider follows its colour
+   by itself, so an unset hue is left out)
+   --------------------------------------------------------------------- */
+const settingsSig = () => JSON.stringify([state.clock,state.harmony,state.style,state.feel,state.voices.map(v=>({...v,hue:v.hueSet?v.hue:0}))]);
+
+/* ---------------------------------------------------------------------
+   applyPlan — puts a plan in: the musical settings go back to their
+   defaults, then the plan's. Notes sounding from the settings before fade
+   out; the clock runs on, and the new tempo starts with the next bar
+   --------------------------------------------------------------------- */
+function applyPlan(p, quiet){
+  const d=defaultState();
+  state.clock=d.clock; state.harmony=d.harmony; state.style=d.style; state.feel=d.feel;
+  state.clock.bpm=p.bpm; state.clock.barsPerSweep=p.sweep; state.voices=p.voices;
+  C.glassHoldEnd=0; if(C.playing) releaseLive(); clearSlots();
+  A.repin=true; syncUI(); SETUP.sig=settingsSig();
+  $('setupNote').textContent=p.words;
+  if(!quiet) toast(`Set up from the picture: ${p.short}`);
+}
+
+/* ---------------------------------------------------------------------
+   setupLook — after each analysis: sets up a picture that is waiting for it
+   as soon as it shows something (a video can open on black), and looks at
+   a video once more SETUP_LOOK_MS later, when its movement is known;
+   that second look is dropped if you have changed anything meanwhile
+   --------------------------------------------------------------------- */
+function setupLook(){
+  const now=performance.now();
+  if(SETUP.want){
+    if(SRC.kind==='paper'){ SETUP.want=false; return; }
+    const m=measurePicture();
+    m.motion=0;                                                  // not known yet: the change of picture itself looks like movement
+    if(m.blank && SRC.kind==='video') return;
+    SETUP.want=false; applyPlan(planMusic(m));
+    SETUP.second = SRC.kind==='video' ? now+TUNING.SETUP_LOOK_MS : 0;
+  } else if(SETUP.second && now>SETUP.second){
+    SETUP.second=0;
+    if(SRC.kind!=='video' || settingsSig()!==SETUP.sig) return;
+    const p=planMusic(measurePicture()); if(p.words!==$('setupNote').textContent) applyPlan(p, true);
+  }
+}
+
+/* ---------------------------------------------------------------------
+   pictureOpened — a new picture is on: its own preset if there is one,
+   else it sets itself up (paper has nothing on it to go by, so it gets the
+   plain defaults), or with that switched off keeps the settings
+   --------------------------------------------------------------------- */
+function pictureOpened(){
+  SETUP.want=false; SETUP.second=0; $('setupNote').textContent='';
+  if(C.playing) releaseLive(); clearSlots();
+  if(loadSourcePreset() || !state.auto.setup) return;
+  if(SRC.kind==='paper'){
+    const d=defaultState(); state.clock=d.clock; state.harmony=d.harmony; state.style=d.style; state.feel=d.feel; state.voices=d.voices;
+    for(let k=0;k<K;k++) recolorStrokes(k); syncUI();
+  } else { state.voices.forEach(v=>{ v.hueSet=false; v.shade='colour'; v.hueWidth=180; }); SETUP.want=true; }
+}
+
+/* ---------------------------------------------------------------------
+   setupNow — the Set up from picture button: the same for the picture that
+   is on, whatever its preset; Undo puts the settings back
+   --------------------------------------------------------------------- */
+function setupNow(){
+  if(SRC.kind==='paper'){ toast('Paper has no picture to go by: draw on it'); return; }
+  offerUndo('Undo set up');
+  state.voices.forEach(v=>{ v.on=true; v.joins=-1; v.hueSet=false; v.shade='colour'; v.hueWidth=180; });
+  A.fresh=true; SETUP.second=0; SETUP.want=true;
+}
+
+/* =====================================================================
    CLOCK + READER — lookahead scheduler on a 48-tick bar grid.
    Each 16th (3 ticks) the scan line reads one column band and voices
    play; bars update tempo (feel), key (Affect), roles (styles) and the
@@ -980,7 +1259,7 @@ function updateDrawn(i, freq, gain, bright, pan, t){
    ===================================================================== */
 const C = {
   playing:false, timer:null, tick:0, nextTime:0, bpm:96, prevCol:null, lastCol:null,
-  slots:[[],[],[],[],[]], roles:['self','self','self','self','self'], leader:-1, hist:new Map(),
+  slots:[[],[],[],[],[]], pend:[[],[],[],[],[]], walk:[0,0,0,0,0], roles:['self','self','self','self','self'], leader:-1, hist:new Map(),
   lastLeaderMidi:null, glassDiv:6, glassHoldEnd:0, glassHold:1, glassRoot:57, arpCount:[0,0,0,0,0],
   marks:[], sparks:[], noteSpans:[], bar:0, step:0, affectName:'', affectCol:'', barT:[]
 };
@@ -1012,8 +1291,9 @@ function outMidi(i, m){
    --------------------------------------------------------------------- */
 const NL=[];
 function logNote(t, dur, k, m){
-  NL.push({t, end:t+Math.max(0.04,dur), k, m:Math.round(m)});
+  const n={t, end:t+Math.max(0.04,dur), k, m:Math.round(m)}; NL.push(n);
   if(NL.length>700) NL.splice(0, NL.length-700);
+  return n;
 }
 
 /* ---------------------------------------------------------------------
@@ -1032,11 +1312,13 @@ function pitchFor(v, cy, inKey=true){
 function startClock(){
   audioInit();
   if(C.playing) return;
-  C.playing=true; C.tick=0; C.glassHoldEnd=0; C.barT=[]; C.hist.clear(); C.prevCol=null; C.slots=[[],[],[],[],[]];
+  C.playing=true; C.tick=0; C.glassHoldEnd=0; C.barT=[]; C.hist.clear(); C.prevCol=null; clearSlots();
   C.nextTime=S.ctx.currentTime+0.08; C.bpm=state.clock.bpm;
   C.timer=setInterval(schedulerLoop, TUNING.LOOKAHEAD_MS);
   schedulerLoop(); syncPlay();
 }
+/* clearSlots — forgets what each voice is playing, waiting for and where its walk has got to */
+function clearSlots(){ C.slots=[[],[],[],[],[]]; C.pend=[[],[],[],[],[]]; C.walk=[0,0,0,0,0]; }
 function stopClock(){
   C.playing=false; clearInterval(C.timer); C.timer=null;
   if(S.ctx) for(let i=0;i<K;i++) if(S.drawn[i]) S.drawn[i].g.gain.setTargetAtTime(0, S.ctx.currentTime, 0.08);
@@ -1152,6 +1434,8 @@ function onStep(step, t){
     if(!v.on || role==='rest' || role==='arp') continue;
     if(role[0]==='f'){ canonFollow(i, +role.slice(1), step, ts, col[i]); continue; }
     if(v.mode==='drawn') drawnStep(i, col[i], ts, pos, N, step);
+    else if(v.mode==='walk') walkVoice(i, col[i], step, ts, pos, N, sd);
+    else if(v.hold && SRC.kind!=='paper') shapeVoice(i, col[i], C.prevCol?C.prevCol[i]:[], step, ts, pos, N, sd);
     else noteVoice(i, col[i], C.prevCol?C.prevCol[i]:[], step, ts, pos, N, bw, sd);
   }
   C.prevCol=col; C.lastCol=col;
@@ -1167,7 +1451,119 @@ const anySolo = () => state.voices.some(v => v.on && v.solo);
 const heard = i => !anySolo() || !!state.voices[i].solo;
 
 /* ---------------------------------------------------------------------
-   noteVoice — note mode: each run of the voice's colour is a note
+   clearPitch — spreads the voices: the note voice i may play instead of
+   midi so it doesn't double one that is sounding, sit a semitone from it,
+   or crowd it below CROWD_LOW (closer than a fifth). The nearest note of
+   the key within CLEAR_REACH and the voice's range that is clear, or the
+   least crowded; midi itself when nothing is wrong. Not on paper, where
+   a line plays the note it is drawn at
+   --------------------------------------------------------------------- */
+function clearPitch(i, midi, step){
+  if(SRC.kind==='paper') return midi;
+  const v=state.voices[i], held=[];
+  for(let j=0;j<K;j++) if(heard(j)) for(const s of C.slots[j]) if(s.until>step && s.out!=null) held.push(s.out);
+  const trouble=m=>{ const o=outMidi(i,m); let t=0; for(const h of held){ const d=Math.abs(h-o); t += d===0?4 : d===1?2 : d<7 && Math.min(h,o)<TUNING.CROWD_LOW ? 2 : 0; } return t; };
+  let best=midi, bt=trouble(midi);
+  if(!bt) return midi;
+  const near=H.notes.filter(m=>m>=v.low && m<=v.high && m!==midi && Math.abs(m-midi)<=TUNING.CLEAR_REACH).sort((a,b)=>Math.abs(a-midi)-Math.abs(b-midi));
+  for(const m of near){ const t=trouble(m); if(t<bt){ bt=t; best=m; if(!t) break; } }
+  return best;
+}
+
+/* ---------------------------------------------------------------------
+   loudness — a shape's velocity, 0..1: how big it is and how much it
+   stands out from what is above and below it, a little uneven with
+   Humanize
+   --------------------------------------------------------------------- */
+function loudness(i, r, step){
+  const hum=state.clock.humanize;
+  return clamp((0.28+0.4*Math.sqrt(Math.min(1,r.len*1.4))+0.32*(r.con??0.4))*(1+(hash01(step*7+i*3)-0.5)*hum*0.5),0,1.1);
+}
+
+/* ---------------------------------------------------------------------
+   strike — plays one note of voice i for run r in the given slot: asked
+   for midi, `steps` of its rhythm, `dur` seconds. Keeps in the slot the
+   note asked for (midi), the one sounding (out, after clearPitch and the
+   octave), the rows of the shape and the synth's handle; logs it for the
+   staff, the sparks and the canon. False if the synth was full
+   --------------------------------------------------------------------- */
+function strike(i, slot, r, midi, steps, dur, step, ts, pos, N){
+  const v=state.voices[i], play=clearPitch(i, midi, step), out=outMidi(i,play), audible=heard(i);
+  const loud=loudness(i,r,step), vel=loud*v.level, bright=clamp(0.15+r.edge*3,0,1), pan=(A.meanX[i]-0.5)*1.3;
+  const live = audible ? playNote(v.timbre, out, ts, dur, vel, bright, pan) : true;
+  if(!live) return false;
+  slot.log=null;
+  if(audible){ slot.log=logNote(ts, dur, i, out); addSpark(ts, (pos+0.5)/N, r.cy, i, vel, dur); }
+  slot.until=step+Math.max(1,Math.round(steps)); slot.midi=midi; slot.out=out; slot.live=live; slot.at=step; slot.y0=r.y0; slot.y1=r.y1;
+  if(i===C.leader){ C.lastLeaderMidi=play; const h=C.hist.get(step)||[]; h.push({midi:play, dur, vel:loud, bright}); C.hist.set(step,h); }
+  return true;
+}
+
+/* ---------------------------------------------------------------------
+   shapeVoice — note mode with Hold on: the picture's own rhythm. Each
+   shape of the voice's colour is one note, from where the line reaches it
+   to where it leaves it (shapeExtent), starting on the voice's next step.
+   A shape that came and went between two steps still sounds, for its own
+   width. A new shape takes over from the oldest one sounding when the
+   voice has no note free; a shape that is still there, but whose note
+   ended because it moved, goes on at its new height
+   --------------------------------------------------------------------- */
+function shapeVoice(i, runs, prev, step, ts, pos, N, sd){
+  const v=state.voices[i], rate=RATES[v.rate]||2, slots=C.slots[i], pend=C.pend[i];
+  if(pos===0) pend.length=0;
+  // the shapes already sounding, followed from step to step
+  const taken=new Set();
+  for(const s of slots) if(s.until>step && s.y0!=null){ const r=overlapRun(runs,s.y0,s.y1); if(r){ taken.add(r); s.y0=r.y0; s.y1=r.y1; } }
+  const fresh=runs.filter(r=>!taken.has(r) && (pos===0 || !prev.some(p=>r.y0<=p.y1 && r.y1>=p.y0)));
+  if(step%rate!==0){ for(const r of fresh) pend.push({r, pos}); return; }
+  const waited=pend.filter(p=>!overlapRun(runs,p.r.y0,p.r.y1) && !slots.some(s=>s.until>step && s.y0<=p.r.y1 && s.y1>=p.r.y0));
+  const isFresh=r=>fresh.includes(r) || pend.some(p=>p.r.y0<=r.y1 && p.r.y1>=r.y0);
+  const want=[...runs.filter(r=>!taken.has(r)).map(r=>({r, now:true, fresh:isFresh(r)})), ...waited.map(p=>({r:p.r, now:false, fresh:true, pos:p.pos}))]
+    .sort((a,b)=>(b.fresh-a.fresh) || (b.r.len-a.r.len));
+  pend.length=0;
+  let played=0;
+  for(const q of want){
+    if(played>=v.poly) break;
+    const midi=pitchFor(v, q.r.cy);
+    if(slots.some(s=>s.until>step && s.midi===midi)) continue;
+    let slot=slots.find(s=>s.until<=step);
+    if(!slot && slots.length<v.poly){ slot={until:0,midi:0}; slots.push(slot); }
+    if(!slot && q.fresh){                                            // the oldest makes room
+      slot=slots.reduce((a,b)=>a.at<=b.at?a:b);
+      if(slot.at===step) continue;
+      cutNote(slot.live, ts); if(slot.log) slot.log.end=Math.min(slot.log.end, ts); slot.until=step;
+    }
+    if(!slot) continue;
+    const least=Math.max(1,rate/2);
+    const steps=q.now ? Math.max(least, shapeExtent(i, v, q.r, midi, step, pos, N, rate)) : Math.max(least, shapeExtent(i, v, q.r, midi, step-(pos-q.pos), q.pos, N, rate));
+    if(strike(i, slot, q.r, midi, steps, Math.max(0.08, steps*sd*TUNING.HOLD_GAP*(v.len??1)), step, ts, pos, N)) played++;
+  }
+}
+
+/* ---------------------------------------------------------------------
+   walkVoice — walk mode, for a colour that is one broad field: the voice
+   goes up and down the key inside its largest shape, a third at a time, from
+   the shape's bottom edge to its top (at least a fifth), one note a step.
+   So a tall field is a wide figure and a low band a small one down
+   low. Some steps rest (WALK_REST), the same ones each sweep
+   --------------------------------------------------------------------- */
+function walkVoice(i, runs, step, ts, pos, N, sd){
+  const v=state.voices[i], rate=RATES[v.rate]||2, r=runs[0];
+  if(step%rate!==0 || !r) return;
+  if(pos%(rate*4)!==0 && hash01(pos*7+i*31)<TUNING.WALK_REST) return;
+  let a=nearestIdx(v.low+(1-(r.y1+1)/A.h)*(v.high-v.low)+feelShift()), b=nearestIdx(v.low+(1-r.y0/A.h)*(v.high-v.low)+feelShift());
+  while(b-a<4){ if(H.notes[b+1]<=v.high) b++; else if(H.notes[a-1]>=v.low) a--; else break; if(b-a<4 && H.notes[a-1]>=v.low) a--; }
+  const tones=[]; for(let x=a;x<=b;x+=2) if(H.notes[x]>=v.low && H.notes[x]<=v.high) tones.push(H.notes[x]);
+  if(!tones.length) return;
+  const L=tones.length, period=Math.max(1,2*L-2), q=C.walk[i]++%period, midi=tones[q<L?q:period-q];
+  const slot=C.slots[i][0] || (C.slots[i][0]={until:0,midi:0});
+  const steps=rate*TUNING.LEGATO*feelLen();
+  slot.until=step;                                                 // its own last note is over
+  strike(i, slot, {...r, cy:clamp(1-(midi-v.low)/Math.max(1,v.high-v.low),0,1)}, midi, rate, Math.max(0.06, steps*sd*(v.len??1)), step, ts, pos, N);
+}
+
+/* ---------------------------------------------------------------------
+   noteVoice — note mode without Hold (and paper): each run of the voice's colour is a note
    (height → pitch, run length → loudness, outlines → brightness). A
    note sounds when a shape begins under the line, or on the voice's
    rate grid while the shape continues; its length follows how far the
@@ -1199,15 +1595,7 @@ function noteVoice(i, runs, prev, step, ts, pos, N, bw, sd){
       steps=Math.max(1, Math.min(ext, rate)*TUNING.LEGATO*feelLen());       // slot time: sets the rhythm
       dur=Math.max(0.06, steps*sd*(v.len??1));                               // sounding time: note length scales only this
     }
-    const hum=state.clock.humanize;
-    const vel=clamp((0.35+0.65*Math.min(1,r.len*2.5))*(1+(hash01(step*7+i*3)-0.5)*hum*0.5),0,1.2)*v.level;
-    const bright=clamp(0.15+r.edge*3,0,1), pan=(A.meanX[i]-0.5)*1.3;
-    const audible=heard(i);
-    if(!audible || playNote(v.timbre, outMidi(i,midi), ts, dur, vel, bright, pan)){
-      if(audible){ logNote(ts, dur, i, outMidi(i,midi)); addSpark(ts, (pos+0.5)/N, r.cy, i, vel, dur); }
-      slot.until=step+Math.max(1,Math.round(steps)); slot.midi=midi; played++;
-      if(i===C.leader){ C.lastLeaderMidi=midi; const h=C.hist.get(step)||[]; h.push({midi, dur, vel:vel/v.level, bright}); C.hist.set(step,h); }
-    }
+    if(strike(i, slot, r, midi, steps, dur, step, ts, pos, N)) played++;
   }
 }
 
@@ -1350,7 +1738,7 @@ function drawDemo(t){
    setSourceDemo / setSourceFile — switch the picture. A new pick resets
    the colours and switches every voice back on (picture colours rule)
    --------------------------------------------------------------------- */
-function newPick(){ A.fresh=true; state.voices.forEach(v=>v.on=true); syncUI(); }
+function newPick(){ A.fresh=true; state.voices.forEach(v=>{ v.on=true; v.job=''; }); syncUI(); }
 
 /* ---------------------------------------------------------------------
    sourceName — the picture's name for presets: a file's name without its
@@ -1368,8 +1756,9 @@ function sourceName(){
    --------------------------------------------------------------------- */
 function loadSourcePreset(){
   const n=sourceName(), u=lsGet(LS_PRE)||{};
-  if(n && u[n]){ applySettings(u[n]); refreshPresetList('u:'+n); toast(`Loaded preset “${n}” for this picture`); }
   const el=$('pSaveSrc'); if(el) el.textContent = n ? `Save as “${n}”` : 'Save as source name';
+  if(!n || !u[n]) return false;
+  applySettings(u[n]); refreshPresetList('u:'+n); toast(`Loaded preset “${n}” for this picture`); return true;
 }
 function setSourceDemo(scene){
   cleanupFile(); ghost=null; SRC.kind='demo'; SRC.scene=scene; SRC.el=demo; SRC.w=demo.width; SRC.h=demo.height;
@@ -1391,7 +1780,7 @@ function setSourceFile(file){
   cleanupFile();
   const url=URL.createObjectURL(file); SRC.url=url; SRC.fileName=file.name;
   if(isImg){
-    const im=new Image(); im.onload=()=>{ SRC.kind='image'; SRC.el=im; SRC.w=im.naturalWidth; SRC.h=im.naturalHeight; showFileInMenu(file.name); newPick(); loadSourcePreset(); };
+    const im=new Image(); im.onload=()=>{ SRC.kind='image'; SRC.el=im; SRC.w=im.naturalWidth; SRC.h=im.naturalHeight; showFileInMenu(file.name); newPick(); pictureOpened(); };
     im.onerror=()=>{ toast('Could not read that image'); showCurrentSource(); }; im.src=url;
   } else {
     // Muted, inline and in the page (Safari and iPhone only decode a
@@ -1408,7 +1797,7 @@ function setSourceFile(file){
     const note=t=>{ if(SRC.vid===vd) $('srcNote').textContent=`${file.name} — ${t}`; };
     note('loading the video…');
     const go=()=>{ if(ready || !vd.videoWidth || SRC.vid!==vd) return; ready=true;
-      SRC.kind='video'; SRC.el=vd; SRC.w=vd.videoWidth; SRC.h=vd.videoHeight; showFileInMenu(file.name); newPick(); loadSourcePreset();
+      SRC.kind='video'; SRC.el=vd; SRC.w=vd.videoWidth; SRC.h=vd.videoHeight; showFileInMenu(file.name); newPick(); pictureOpened();
       note(`video ${vd.videoWidth}×${vd.videoHeight}`);
       if(vd.paused){ const q=vd.play(); if(q&&q.catch) q.catch(()=>toast('Tap the picture to start the video')); } };
     ['loadedmetadata','loadeddata','canplay','playing'].forEach(ev=>vd.addEventListener(ev, go));
@@ -2004,7 +2393,8 @@ function updateReadouts(){
   $('rOct').textContent = state.octave>0 ? '+'+state.octave : String(state.octave);
   for(let i=0;i<K;i++){
     const r=C.roles[i], lead=C.leader===i && state.style.kind!=='none';
-    const label = !state.voices[i].on ? 'off' : A.area[i]<minArea() ? 'colour missing' : lead ? 'leads' : r==='arp' ? 'arpeggio' : r==='rest' ? 'resting' : r[0]==='f' ? `follows ${+r.slice(1)+1}` : `${Math.round(A.area[i]*100)}% of frame`;
+    const vj=state.voices[i];
+    const label = !vj.on ? (vj.joins>=0 ? `one colour with voice ${vj.joins+1}` : 'off') : A.area[i]<minArea() ? 'colour missing' : lead ? 'leads' : r==='arp' ? 'arpeggio' : r==='rest' ? 'resting' : r[0]==='f' ? `follows ${+r.slice(1)+1}` : vj.job ? `${vj.job} ${Math.round(A.area[i]*100)}%` : `${Math.round(A.area[i]*100)}% of frame`;
     const el=$('role'+i); if(el.textContent!==label) el.textContent=label;
   }
   if(viewIdx===1){
@@ -2071,7 +2461,7 @@ function updatePalette(){
     sb.setAttribute('aria-pressed', vo.solo?'true':'false');
     b.title=`Voice ${k+1} (${hex}) is ${on?'on':'off'}: tap to turn it ${on?'off':'on'} (or key ${k+1})`;
     b.children[0].style.background=A.disp[k]?swatchColor(k):hex; b.children[0].style.borderColor=A.disp[k]?swatchColor(k,true):hex;
-    b.children[2].textContent=hex; b.children[3].textContent=(pct<1&&A.area[k]>0?'<1':pct)+'%'; b.children[4].textContent=!on?'off':vo.solo&&anySolo()?'solo':muted?'muted':'on';
+    b.children[2].textContent=hex; b.children[3].textContent=(pct<1&&A.area[k]>0?'<1':pct)+'%'; b.children[4].textContent=!on?'off':vo.solo&&anySolo()?'solo':muted?'muted':'on'; if(!on && vo.joins>=0) b.children[4].textContent='with '+(vo.joins+1);
   }
 }
 
@@ -2094,8 +2484,8 @@ function buildGUI(){
   $('clockPb').innerHTML =
     rng('Tempo','clock.bpm',40,180,1,'bpm') + rng('Swing','clock.swing',0,0.5,0.01,'pct') + rng('Humanize','clock.humanize',0,1,0.01,'pct') +
     sel('Sweep','clock.barsPerSweep',[[1,'1 bar'],[2,'2 bars'],[4,'4 bars'],[8,'8 bars'],[16,'16 bars']],true) +
-    `<div class="row">${tog('Affect','harmony.affect')}${tog('Feel → playing','feel.on')}${tog('Drawn in key','harmony.drawnInKey')}</div>` +
-    `<p class="note">Affect: the frame's dominant colour sets key and mode each bar. Feel: warmth → register, brightness → tempo, colourfulness → note length.</p>` +
+    `<div class="row">${tog('Affect','harmony.affect')}${tog('Feel → playing','feel.on')}${tog('Drawn in key','harmony.drawnInKey')}<button type="button" class="tog" id="allHold" aria-pressed="false">Width is note length</button></div>` +
+    `<p class="note">Affect: the frame's dominant colour sets key and mode each bar. Feel: warmth → register, brightness → tempo, colourfulness → note length. Width is note length (all voices): a shape is one note, as long as it is wide; off, it pulses at each voice's rate.</p>` +
     sel('Root','harmony.root',NOTE_NAMES.map((n,i)=>[i,n]),true) + sel('Scale','harmony.scale',Object.keys(SCALES).map(s=>[s,s]));
   $('stylePb').innerHTML =
     sel('Style','style.kind',[['none','Free — each voice reads its colour'],['canon','Canon'],['glass','Glass']]) +
@@ -2123,7 +2513,7 @@ function buildGUI(){
     vh+=`<div class="voice" id="voice${i}">
       <div class="vh"><span class="sw" id="sw${i}"></span><span class="vn">Voice ${i+1}</span><span class="vrole" id="role${i}"></span>${tog('Solo',`voices.${i}.solo`)}${tog('Oct',`voices.${i}.followOct`)}${tog('On',`voices.${i}.on`)}</div>
       <div class="vrow">
-        <select data-path="voices.${i}.mode" aria-label="Voice ${i+1} mode"><option value="notes">notes</option><option value="drawn">drawn</option></select>
+        <select data-path="voices.${i}.mode" aria-label="Voice ${i+1} mode"><option value="notes">notes</option><option value="walk">walk</option><option value="drawn">drawn</option></select>
         <select data-path="voices.${i}.timbre" aria-label="Voice ${i+1} timbre">${TIMBRES.map(t=>`<option>${t}</option>`).join('')}</select>
         <select data-path="voices.${i}.rate" aria-label="Voice ${i+1} rate">${Object.keys(RATES).map(r=>`<option>${r}</option>`).join('')}</select>
       </div>
@@ -2133,7 +2523,7 @@ function buildGUI(){
       ${sel('Polyphony','voices.'+i+'.poly',[[1,'1'],[2,'2'],[3,'3'],[4,'4']],true)}
     </div>`;
   }
-  $('voicesPb').innerHTML = vh + `<p class="note">Each voice plays one picture colour (darkest → voice 1). Height → pitch, size → loudness, outlines → brightness, position → pan. Drawn = one gliding Oramics tone. Hue: Set fixes the voice's colour to the chosen hue, so it listens for that hue in the picture (on paper its pen draws in it); moving the slider sets it, Set off goes back to the picked colour. Shade: black, grey or white makes the voice listen for (and draw in) that shade instead of a hue; colour uses the hue. Hue width narrows which shades count as the voice's colour (all = every pixel nearest it). Solo: only soloed voices sound. Note length: 100% is the normal length; lower is staccato, higher overlaps (no effect on drawn voices). Hold (notes mode): a shape sounds as one note for as long as it runs, so a flat line is a sustained tone instead of a note on every rate step; Note length doesn't apply to held notes; on a sloped line each note lasts only while the line stays at its height.</p>`;
+  $('voicesPb').innerHTML = vh + `<p class="note">Each voice plays one picture colour (darkest → voice 1). Height → pitch, size and how much it stands out → loudness, outlines → brightness, position → pan. Walk = the voice goes up and down inside its largest shape, bottom edge to top (for broad fields). Drawn = one gliding Oramics tone. Hue: Set fixes the voice's colour to the chosen hue, so it listens for that hue in the picture (on paper its pen draws in it); moving the slider sets it, Set off goes back to the picked colour. Shade: black, grey or white makes the voice listen for (and draw in) that shade instead of a hue; colour uses the hue. Hue width narrows which shades count as the voice's colour (all = every pixel nearest it). Solo: only soloed voices sound. Note length: 100% is the normal length; lower is staccato, higher overlaps (no effect on drawn voices). Voices keep off each other's notes: one that would double another moves to the nearest free one. Hold (notes mode): a shape sounds as one note for as long as it runs, so a flat line is a sustained tone instead of a note on every rate step; Note length doesn't apply to held notes; on a sloped line each note lasts only while the line stays at its height.</p>`;
 }
 
 /* ---------------------------------------------------------------------
@@ -2154,6 +2544,8 @@ function syncUI(){
   document.querySelectorAll('output[data-out]').forEach(o=>{ o.textContent=FMT[o.dataset.fmt](getPath(o.dataset.out)); });
   for(let i=0;i<K;i++){ $('voice'+i).classList.toggle('off', !state.voices[i].on || !heard(i));
     const hr=$('voice'+i).querySelector('.huerow'); if(hr) hr.classList.toggle('dim', shadeLevel(state.voices[i])!=null); }
+  state.voices.forEach(v=>{ if(v.on) v.joins=-1; });       // switched on again, a voice has its own colour back
+  $('allHold').setAttribute('aria-pressed', state.voices.every(v=>v.hold)?'true':'false');
   updateSwatches(); applyMix(); updatePens();
   const tp=$('toolPen'), te=$('toolEraser'); if(tp){ tp.setAttribute('aria-pressed', state.pen.tool==='pen'?'true':'false'); te.setAttribute('aria-pressed', state.pen.tool==='eraser'?'true':'false'); }
 }
@@ -2273,9 +2665,11 @@ function applySettings(o){
   const d=defaultState(); o=o||{};
   for(const key of ['clock','harmony','style','feel','mix','view','staff','pen']) d[key]={...d[key], ...(o[key]||{})};
   d.voices=d.voices.map((v,i)=>({...v, ...((o.voices||[])[i]||{}), solo:false}));
+  d.auto=state.auto;                                          // yours, not the preset's
   d.octave=clamp(Math.round(+o.octave||0), -TUNING.OCTAVE_MAX, TUNING.OCTAVE_MAX);
   d.paper={strokes: (o.paper && Array.isArray(o.paper.strokes)) ? o.paper.strokes.filter(validStroke) : []};
   restorePaperBasis(o.paper);
+  SETUP.want=false; SETUP.second=0; if(C.playing) releaseLive(); clearSlots();
   state=d; C.glassHoldEnd=0; P.undo=[]; P.dirty=true; drawPaperGround(); if(SRC.kind==='paper') A.fresh=true;
   A.repin=true; for(let k=0;k<K;k++) recolorStrokes(k);        // set hues: palette and paper strokes follow
   syncUI();
@@ -2303,14 +2697,21 @@ function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('on'
    saveSession / loadSession — whole settings plus picture choice and
    panel folds; the picture itself can't be stored, demos can
    --------------------------------------------------------------------- */
+/* SESSION_V — a session saved before picture setup (no v) keeps its paper, pen, mix and view, and its picture sets itself up anew */
+const SESSION_V=2;
+function sessionSettings(s){
+  if(s.auto) state.auto={...state.auto,...s.auto};
+  if(s.v>=SESSION_V) return s.settings;
+  const {paper,pen,mix,view,staff,octave}=s.settings||{}; return {paper,pen,mix,view,staff,octave};
+}
 function saveSession(quiet){
   const folds=[...document.querySelectorAll('.ph')].map(b=>b.getAttribute('aria-expanded'));
-  const ok=lsSet(LS_SES, {settings:settingsOf(), scene:SRC.kind==='demo'||SRC.kind==='paper'?SRC.scene:null, folds, saved:Date.now()});
+  const ok=lsSet(LS_SES, {v:SESSION_V, auto:state.auto, settings:settingsOf(), scene:SRC.kind==='demo'||SRC.kind==='paper'?SRC.scene:null, folds, saved:Date.now()});
   if(!quiet) toast(ok?'State saved':'This browser is not allowing storage');
 }
 function loadSession(quiet){
   const s=lsGet(LS_SES); if(!s){ if(!quiet) toast('No saved state yet'); return false; }
-  applySettings(s.settings);
+  applySettings(sessionSettings(s));
   if(s.folds) document.querySelectorAll('.ph').forEach((b,i)=>{ if(s.folds[i]) b.setAttribute('aria-expanded', s.folds[i]); });
   if(s.scene==='paper' && SRC.kind!=='paper') setSourcePaper();
   else if(s.scene && s.scene!=='paper' && SRC.kind==='demo' && s.scene!==SRC.scene) setSourceDemo(s.scene);
@@ -2345,6 +2746,17 @@ function setOctave(o){
 }
 
 /* ---------------------------------------------------------------------
+   offerUndo — keeps the settings as they are now and shows the Undo button
+   (with this label) for 20 s; Reset all and Set up from picture use it
+   --------------------------------------------------------------------- */
+const UNDO={was:null, note:'', timer:0};
+function offerUndo(label){
+  UNDO.was=settingsOf(); UNDO.note=$('setupNote').textContent;
+  const b=$('resetUndo'); b.textContent=label; b.hidden=false;
+  clearTimeout(UNDO.timer); UNDO.timer=setTimeout(()=>{ b.hidden=true; UNDO.was=null; },20000);
+}
+
+/* ---------------------------------------------------------------------
    bindEvents — controls, panels, files, drag-drop, keys, presets
    --------------------------------------------------------------------- */
 function bindEvents(){
@@ -2361,9 +2773,11 @@ function bindEvents(){
   document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && S.ctx && S.ctx.state!=='running') needUnlock=true; });
   $('playBtn').onclick=togglePlay;
   $('viewBtn').onclick=cycleView;
-  $('repick').onclick=()=>{ A.fresh=true; toast('Colours re-picked'); };
+  $('repick').onclick=()=>{ if(SETUP.sig && settingsSig()===SETUP.sig) setupNow(); else A.fresh=true; toast('Colours re-picked'); };
+  $('setupBtn').onclick=setupNow;
+  $('allHold').onclick=()=>{ const on=!state.voices.every(v=>v.hold); state.voices.forEach(v=>v.hold=on); if(!on && C.playing) releaseLive(); clearSlots(); syncUI(); toast(on?'A shape’s width is its note’s length':'Shapes pulse at each voice’s rate'); };
   $('fileBtn').addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); $('fileIn').click(); } });
-  $('srcSel').onchange=e=>{ const v=e.target.value; if(v==='file'){ pickingFile=true; $('fileOpt').textContent='Your image or video…'; try{ $('fileIn').click(); }catch(err){ pickingFile=false; showCurrentSource(); } } else if(v==='paper'){ setSourcePaper(); loadSourcePreset(); } else { setSourceDemo(v.split(':')[1]); loadSourcePreset(); } };
+  $('srcSel').onchange=e=>{ const v=e.target.value; if(v==='file'){ pickingFile=true; $('fileOpt').textContent='Your image or video…'; try{ $('fileIn').click(); }catch(err){ pickingFile=false; showCurrentSource(); } } else if(v==='paper'){ setSourcePaper(); pictureOpened(); } else { setSourceDemo(v.split(':')[1]); pictureOpened(); } };
   $('octDn').onclick=()=>setOctave(state.octave-1);
   $('octUp').onclick=()=>setOctave(state.octave+1);
   $('toolPen').onclick=()=>{ state.pen.tool='pen'; syncUI(); };
@@ -2408,18 +2822,17 @@ function bindEvents(){
   // Reset all: two taps (the first arms it for 3 s), then every setting
   // back to its default, the picture kept and its colours picked afresh;
   // Undo reset puts back what was there for 20 s
-  let resetArmed=0, beforeReset=null, undoTimer=0;
+  let resetArmed=0;
   $('resetAll').onclick=()=>{
     const b=$('resetAll');
     if(Date.now()-resetArmed>3000){ resetArmed=Date.now(); b.textContent='Tap again to reset everything'; setTimeout(()=>{ if(Date.now()-resetArmed>=3000) b.textContent='Reset all'; },3100); return; }
     resetArmed=0; b.textContent='Reset all';
-    beforeReset=settingsOf(); P.undo=[];
-    applySettings({}); A.fresh=true; ST.first=true; ghost=null;
+    offerUndo('Undo reset'); P.undo=[];
+    applySettings({}); A.fresh=true; if(SRC.kind!=='paper' && state.auto.setup) SETUP.want=true; ST.first=true; ghost=null;
     if(SRC.kind==='paper') drawPaperGround();
     toast('Everything is back to its defaults');
-    $('resetUndo').hidden=false; clearTimeout(undoTimer); undoTimer=setTimeout(()=>{ $('resetUndo').hidden=true; beforeReset=null; },20000);
   };
-  $('resetUndo').onclick=()=>{ if(!beforeReset) return; applySettings(beforeReset); beforeReset=null; $('resetUndo').hidden=true; toast('Reset undone'); };
+  $('resetUndo').onclick=()=>{ if(!UNDO.was) return; applySettings(UNDO.was); $('setupNote').textContent=UNDO.note; UNDO.was=null; $('resetUndo').hidden=true; toast('Settings are back'); };
   $('pSaveSrc').onclick=()=>{ const n=sourceName(); if(!n){ toast('This picture has no name to save under'); return; }
     const u=lsGet(LS_PRE)||{}, had=!!u[n]; u[n]=settingsOf();
     if(lsSet(LS_PRE,u)){ refreshPresetList('u:'+n); toast(`${had?'Updated':'Saved'} preset “${n}”: it loads when this picture opens`); } else toast('This browser is not allowing storage'); };
@@ -2442,10 +2855,11 @@ function boot(){
   const s=lsGet(LS_SES);
   setSourceDemo((s&&s.scene&&s.scene!=='paper'&&s.scene)||'fields');
   // paper first, then the settings, so the saved ground basis wins over the demo's
-  if(s){ if(s.scene==='paper') setSourcePaper(); applySettings(s.settings); if(s.folds) document.querySelectorAll('.ph').forEach((b,i)=>{ if(s.folds[i]) b.setAttribute('aria-expanded', s.folds[i]); }); }
+  if(s){ if(s.scene==='paper') setSourcePaper(); applySettings(sessionSettings(s)); if(s.folds) document.querySelectorAll('.ph').forEach((b,i)=>{ if(s.folds[i]) b.setAttribute('aria-expanded', s.folds[i]); }); }
+  if(!s || !(s.v>=SESSION_V)) pictureOpened();             // a first visit: the demo sets itself up
   setKey(state.harmony.root, state.harmony.scale, '');
   syncUI(); resizeView(); requestAnimationFrame(frame);
-  window.__oramic={state:()=>state, C, A, S, H, P, NL, setSourcePaper, setOctave};
+  window.__oramic={SETUP, measurePicture, planMusic, setupNow, state:()=>state, C, A, S, H, P, NL, setSourcePaper, setOctave};
 }
 boot();
 }
