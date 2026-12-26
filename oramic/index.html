@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Oramic Web</title>
+<meta name="claude:search" content="A browser instrument that plays pictures as music: a scan line reads an image, video, drawing or a live map of New York subway trains, and each colour is a voice whose height is its pitch. Dark, glowing stage with panels for voices, harmony, style and presets. Also: image sonification, picture synthesizer, Oramics, graphic score player.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
@@ -99,6 +100,7 @@ textarea{width:100%;min-height:90px;background:#0e1318;border:1px solid var(--li
 input[type=text]{background:#0e1318;border:1px solid var(--line2);border-radius:3px;padding:4px 8px;min-height:30px;width:100%}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#e4e7e3;color:#05070a;padding:8px 14px;border-radius:3px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9}
 #toast.on{opacity:1}
+.trainbox{display:grid;gap:7px}.trainbox[hidden]{display:none}
 .meter{height:3px;background:var(--line);margin-top:3px;width:90px;display:inline-block;vertical-align:middle}
 .meter i{display:block;height:100%;background:var(--ink)}
 @media(pointer:coarse){select,input[type=text],textarea{font-size:16px}.tog,.btn,select{min-height:40px}}
@@ -163,12 +165,19 @@ body.penmode #view{cursor:crosshair;touch-action:none}
         <option value="demo:fields">Demo — colour fields</option>
         <option value="demo:orbits">Demo — orbits</option>
         <option value="demo:grid">Demo — night grid</option>
+        <option value="trains">Live subway trains</option>
         <option value="paper">Paper — draw your own score</option>
         <option value="file" id="fileOpt">Your image or video…</option>
       </select></label>
       <input type="file" id="fileIn" accept="image/*,video/*" class="vh-file">
       <label for="fileIn" class="btn" id="fileBtn" role="button" tabindex="0">Choose image or video…</label>
       <p class="note" id="srcNote">Drop an image or video on the picture, or pick one above.</p>
+      <div id="trainBox" class="trainbox" hidden>
+        <p class="note" id="trainStat"></p>
+        <label class="ctl"><span class="cl">Map</span><select data-path="trains.frame"><option value="system">Whole subway</option><option value="manhattan">Manhattan</option></select></label>
+        <label class="ctl"><span class="cl">Notes from</span><select data-path="trains.notes"><option value="scan">The scan line</option><option value="arrive">Station arrivals</option></select></label>
+        <p class="note" id="trainSel" aria-live="polite"></p>
+      </div>
       <div class="row"><button class="tog" type="button" data-path="view.overlays" aria-pressed="true">Overlays</button><button class="tog" type="button" data-path="view.staff" aria-pressed="false">Staff</button><button class="btn" type="button" id="repick">Re-pick colours</button></div>
       <div class="row"><button class="tog" type="button" data-path="auto.setup" aria-pressed="true">New picture sets itself up</button><button class="btn" type="button" id="setupBtn">Set up from picture</button></div>
       <p class="note" id="setupNote" aria-live="polite"></p>
@@ -299,6 +308,37 @@ const TUNING = {
   HUD_INSET_TOP: 64,     // HUD view: room kept above the picture for the top readouts (CSS px); 40–120
   HUD_INSET_BOTTOM: 72,  // HUD view: room kept below it for the bottom readouts and meters (CSS px); 40–120
   HUD_INSET_SIDE: 16,    // HUD view: margin each side (CSS px); 0–80
+  TRAIN_POLL_MS: 30000,  // live trains: how often the MTA's feeds are fetched (they change about twice a minute); 15000–120000 (higher = less data)
+  TRAIN_RETRY_MS: 10000, // …how soon to try again when none answered; 5000–60000
+  TRAIN_TIMEOUT_MS: 12000, // …a feed not in after this long is given up until next time; 5000–30000
+  TRAIN_LOST_MS: 240000, // …trains of a feed silent this long leave the map; 60000–600000
+  TRAIN_FPS: 15,         // …how often the map is redrawn (trains move under a pixel a frame); 5–30
+  TRAIN_PX: 1600,        // …the map's longer side in px; 1000–2400 (higher = sharper, more GPU)
+  TRAIN_ROT: 29,         // …degrees the map is turned; 29 stands Manhattan upright, 0 = north up
+  TRAIN_MARGIN: 0.03,    // …empty room round the outermost stations, share of the map; 0–0.1
+  TRAIN_MIN_ASPECT: 0.75,// …the Manhattan map is at least this wide for its height; 0.4–1.5
+  TRAIN_DOT: 5,          // …size of a running train's dot; 3–9
+  TRAIN_STAND: 1.55,     // …a train standing at a station is drawn this much larger; 1–2.5
+  TRAIN_RINGS: 2,        // …and with Hold on its note is this many times longer; 1–4
+  TRAIN_TRACKS: 0.3,     // …brightness of the tracks; 0–0.7
+  TRAIN_STATIONS: 0.42,  // …brightness of the station squares; 0–1
+  TRAIN_TRAIL: 0.3,      // …brightness of the trails; 0–0.6
+  TRAIN_TRAIL_S: 80,     // …seconds of travel a trail shows; 0–180
+  TRAIN_TRAIL_STEP: 5,   // …seconds between a trail's points; 3–15
+  TRAIN_RING_MS: 1400,   // …how long the ring of a train pulling in lasts; 400–4000
+  TRAIN_CATCH_MS: 22,    // …fastest a dot runs (m/s) to a station its train has already reached; 12–40
+  TRAIN_CATCH_S: 25,     // …and the longest it may take (s); 5–60
+  TRAIN_EASE_S: 1.5,     // …a train put elsewhere by a new report glides there with this time constant (s); 0.2–5
+  TRAIN_KEY_S: 8,        // …smoothing (s) of each voice's share of the map, which picks the Affect key; 1–60
+  TRAIN_FULL: 480,       // …this many trains read as a fully bright map (faster tempo); 300–700
+  TRAIN_DWELL_S: 20,     // …shortest stop at a station (s); the MTA mostly predicts no stop at all; 0–45
+  TRAIN_SPEED: 9,        // …average speed (m/s) where the feed doesn't say when a train left; 5–15
+  TRAIN_LEAD_M: 1500,    // …a train first seen between stations is put at most this far (m) short of its next stop; 300–3000
+  TRAIN_SNAP_M: 250,     // …a station counts as on a track within this distance (m); 80–500
+  TRAIN_JOIN_M: 15,      // …two pieces of a line's track ending this close (m) are one; 5–60
+  TRAIN_PLAN_S: 60,      // …a position this far (s) in the future is a departure still to come, not a train; 10–300
+  TRAIN_STALE_S: 900,    // …a position older than this (s) is a stuck or stored train, left out; 120–3600
+  TRAIN_TAP_PX: 26,      // …how near a train a tap must land to follow it (CSS px); 12–44
 };
 // Five pen colours for paper, one per voice (darkest first, like the picture's colours).
 const PEN_COLORS = ['#2c58d6','#d8362a','#b84bc8','#22a85a','#f0b21b'];
@@ -357,6 +397,7 @@ function defaultState(){
     staff:{clef:'auto', bars:2},
     pen:{onPicture:false, voice:0, tool:'pen', width:0.02, bright:1, snapNotes:true, snapBeats:false, ground:'auto'},
     paper:{strokes:[]},
+    trains:{frame:'system', notes:'scan'},
     auto:{setup:true},
     voices:[
       voiceDef('bass', 45, 62, '1/4', 0.85, 1),
@@ -484,7 +525,7 @@ function applyPins(){
    ===================================================================== */
 const K = TUNING.K_COLORS;
 /* minArea — the share of the frame a colour needs to count as present: far less on paper, where one thin pen line is a whole part */
-const minArea = () => SRC.kind==='paper' ? TUNING.PAPER_MIN_AREA : TUNING.MIN_COLOR_AREA;
+const minArea = () => SRC.kind==='trains' ? 1e-6 : SRC.kind==='paper' ? TUNING.PAPER_MIN_AREA : TUNING.MIN_COLOR_AREA;
 const NONE = 255;   // label of a paper pixel that belongs to no voice (the ground)
 const A = {
   cv:document.createElement('canvas'), ctx:null, w:0, h:0, r:null, g:null, b:null, lum:null, prevLum:null,
@@ -584,6 +625,7 @@ function displayColor(r,g,b){
    --------------------------------------------------------------------- */
 function analyse(src, sw, sh){
   if(!sw||!sh) return;
+  if(SRC.kind==='trains'){ analyseTrains(); return; }
   analyseResize(sw, sh);
   const w=A.w, h=A.h, n=w*h;
   A.ctx.drawImage(src, 0, 0, w, h);
@@ -729,6 +771,7 @@ const detailScale = () => Math.pow(TUNING.DETAIL_SPAN, 1 - 2*clamp(state.view.de
    top/bottom, length (share of height), centre y and mean edge strength
    --------------------------------------------------------------------- */
 function readColumn(x0, x1){
+  if(SRC.kind==='trains') return trainColumn(x0, x1);
   const w=A.w, h=A.h, xa=clamp(Math.floor(x0),0,w-1), xb=clamp(Math.max(xa+1,Math.ceil(x1)),1,w), nx=xb-xa;
   const out=[]; for(let k=0;k<K;k++) out.push([]);
   const minRun = (SRC.kind==='paper' ? TUNING.PAPER_MIN_RUN : TUNING.MIN_RUN) * detailScale();
@@ -1422,9 +1465,9 @@ function onBar(bar, t){
 function onStep(step, t){
   C.step=step;
   const N=16*state.clock.barsPerSweep, pos=step%N, bw=A.w/N, x0=pos*bw, x1=x0+bw;
-  const col=readColumn(x0,x1), sd=3*tickDur();
+  const byArrival=trainArrivals(), col=byArrival?takeArrivals():readColumn(x0,x1), sd=3*tickDur();
   const swing = (step%2===1) ? state.clock.swing*sd : 0;
-  C.marks.push({t, x:pos/N, w:1/N, sd, col});
+  if(byArrival) C.marks.length=0; else C.marks.push({t, x:pos/N, w:1/N, sd, col});   // arrivals: no scan line
   if(C.marks.length>48) C.marks.shift();
   for(let i=0;i<K;i++){
     const v=state.voices[i], role=C.roles[i];
@@ -1435,6 +1478,7 @@ function onStep(step, t){
     if(role[0]==='f'){ canonFollow(i, +role.slice(1), step, ts, col[i]); continue; }
     if(v.mode==='drawn') drawnStep(i, col[i], ts, pos, N, step);
     else if(v.mode==='walk') walkVoice(i, col[i], step, ts, pos, N, sd);
+    else if(SRC.kind==='trains') trainVoice(i, col[i], step, ts, pos, N, sd);
     else if(v.hold && SRC.kind!=='paper') shapeVoice(i, col[i], C.prevCol?C.prevCol[i]:[], step, ts, pos, N, sd);
     else noteVoice(i, col[i], C.prevCol?C.prevCol[i]:[], step, ts, pos, N, bw, sd);
   }
@@ -1489,11 +1533,11 @@ function loudness(i, r, step){
    --------------------------------------------------------------------- */
 function strike(i, slot, r, midi, steps, dur, step, ts, pos, N){
   const v=state.voices[i], play=clearPitch(i, midi, step), out=outMidi(i,play), audible=heard(i);
-  const loud=loudness(i,r,step), vel=loud*v.level, bright=clamp(0.15+r.edge*3,0,1), pan=(A.meanX[i]-0.5)*1.3;
+  const loud=loudness(i,r,step), vel=loud*v.level, bright=clamp(0.15+r.edge*3,0,1), pan=((r.x??A.meanX[i])-0.5)*1.3;   // a train is panned to where it is
   const live = audible ? playNote(v.timbre, out, ts, dur, vel, bright, pan) : true;
   if(!live) return false;
   slot.log=null;
-  if(audible){ slot.log=logNote(ts, dur, i, out); addSpark(ts, (pos+0.5)/N, r.cy, i, vel, dur); }
+  if(audible){ slot.log=logNote(ts, dur, i, out); addSpark(ts, r.x??(pos+0.5)/N, r.cy, i, vel, dur); }
   slot.until=step+Math.max(1,Math.round(steps)); slot.midi=midi; slot.out=out; slot.live=live; slot.at=step; slot.y0=r.y0; slot.y1=r.y1;
   if(i===C.leader){ C.lastLeaderMidi=play; const h=C.hist.get(step)||[]; h.push({midi:play, dur, vel:loud, bright}); C.hist.set(step,h); }
   return true;
@@ -1620,7 +1664,7 @@ function drawnStep(i, runs, ts, pos, N, step){
    into its own range; silent where its own colour is missing
    --------------------------------------------------------------------- */
 function canonFollow(i, j, step, ts, runs){
-  if(!runs.length || !heard(i)) return;
+  if((SRC.kind==='trains' ? A.area[i]<minArea() : !runs.length) || !heard(i)) return;
   const v=state.voices[i], delay=state.style.canonDelay*4*(j+1);
   const src=C.hist.get(step-delay); if(!src) return;
   const N=16*state.clock.barsPerSweep;
@@ -1746,6 +1790,7 @@ function newPick(){ A.fresh=true; state.voices.forEach(v=>{ v.on=true; v.job='';
    --------------------------------------------------------------------- */
 function sourceName(){
   if(SRC.kind==='paper') return 'paper';
+  if(SRC.kind==='trains') return 'live trains';
   if(SRC.kind==='demo') return 'demo '+SRC.scene;
   return (SRC.fileName||'').replace(/\.[^.]+$/,'').trim();
 }
@@ -1840,7 +1885,521 @@ let pickingFile=false;
 function showCurrentSource(){
   if(pickingFile) return;
   const o=$('fileOpt'); if(o.dataset.label) o.textContent=o.dataset.label;   // the loaded file's name again
-  $('srcSel').value = SRC.kind==='demo' ? 'demo:'+SRC.scene : SRC.kind==='paper' ? 'paper' : 'file';
+  $('srcSel').value = SRC.kind==='demo' ? 'demo:'+SRC.scene : SRC.kind==='paper' ? 'paper' : SRC.kind==='trains' ? 'trains' : 'file';
+}
+
+/* =====================================================================
+   LIVE TRAINS — the New York subway as a picture that plays itself.
+   The MTA's realtime feeds (one per group of lines, no key needed) are
+   read straight from this page every TRAIN_POLL_MS. They give no
+   coordinates: a train is "at" or "heading to" a stop, with predicted
+   times for the stops ahead. So each train gets a timeline of stops, and
+   at any moment it is either standing at one or the right share of the way
+   along the track between two (the same method as Oramic's SubwaySource).
+   The map is drawn with Manhattan upright: faint tracks, a small square
+   for each station, a glowing dot in its line's colour for each train.
+   A train standing at a station is drawn larger, and plays longer and
+   louder. Each voice is a family of lines; height on the map is pitch.
+   Works wherever the page may reach the MTA (antfugue.com, a local copy);
+   a claude.ai page may not, and says so.
+   Stations and tracks: MTA open data (data.ny.gov), in metres east and
+   north of 40.73 N, 73.94 W. Staten Island is left out.
+   ===================================================================== */
+const TRAIN_FEEDS = ['','-ace','-bdfm','-g','-jz','-l','-nqrw'];
+const TRAIN_URL = 'https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs';
+// One voice per family of lines: its lines, its colour (the voice's), its name in the panels
+const TRAIN_FAMILY = [
+  {lines:['A','C','E'],             col:'#3f74ff', name:'A C E'},
+  {lines:['4','5','6','G'],         col:'#17a84f', name:'4 5 6 G'},
+  {lines:['1','2','3','7'],         col:'#ee3a32', name:'1 2 3 7'},
+  {lines:['B','D','F','M','J','Z'], col:'#ff7425', name:'BDFM JZ'},
+  {lines:['N','Q','R','W','L','GS','FS','H'], col:'#ffd21f', name:'NQRW L S'}
+];
+// Lines whose own colour differs from their family's
+const TRAIN_OWN = {'7':'#c25ac0', G:'#7ed957', J:'#b5824a', Z:'#b5824a', L:'#b4b9bf', GS:'#b4b9bf', FS:'#b4b9bf', H:'#b4b9bf'};
+const TRAIN_VOICE={}, TRAIN_COL={};
+TRAIN_FAMILY.forEach((f,k)=>f.lines.forEach(l=>{ TRAIN_VOICE[l]=k; TRAIN_COL[l]=TRAIN_OWN[l]||f.col; }));
+const TRAIN_STATIONS = "R01|Astoria-Ditmars Blvd|2359|5014|Q;R03|Astoria Blvd|1869|4482|Q;R04|30 Av|1562|4094|Q;R05|Broadway|1222|3542|Q;R06|36 Av|880|2983|Q;R08|39 Av-Dutch Kills|611|2547|Q;R11|Lexington Av/59 St|-2300|3636|M;R13|5 Av/59 St|-2813|3875|M;R14|57 St-7 Av|-3430|3858|M;R15|49 St|-3724|3328|M;R16|Times Sq-42 St|-3944|2746|M;R17|34 St-Herald Sq|-4045|2179|M;R18|28 St|-4107|1724|M;R19|23 St|-4162|1258|M;R20|14 St-Union Sq|-4266|639|M;R21|8 St-NYU|-4440|37|M;R22|Prince St|-4867|-631|M;R23|Canal St|-5211|-1166|M;Q01|Canal St|-5100|-1294|M;R24|City Hall|-5650|-1861|M;R25|Cortlandt St|-5992|-2152|M;R26|Rector St|-6187|-2536|M;R27|Whitehall St-South Ferry|-6157|-2996|M;R28|Court St|-4368|-3996|Bk;R29|Jay St-MetroTech|-3875|-4210|Bk;R30|DeKalb Av|-3528|-4382|Bk;R31|Atlantic Av-Barclays Ctr|-3274|-5157|Bk;R32|Union St|-3637|-5864|Bk;R33|4 Av-9 St|-4074|-6585|Bk;R34|Prospect Av|-4460|-7190|Bk;R35|25 St|-4900|-7748|Bk;R36|36 St|-5361|-8333|Bk;R39|45 St|-5906|-9024|Bk;R40|53 St|-6245|-9454|Bk;R41|59 St|-6570|-9867|Bk;R42|Bay Ridge Av|-7034|-10579|Bk;R43|77 St|-7213|-11161|Bk;R44|86 St|-7457|-11946|Bk;R45|Bay Ridge-95 St|-7666|-12621|Bk;D24|Atlantic Av-Barclays Ctr|-3112|-5070|Bk;D25|7 Av|-2731|-5894|Bk;D26|Prospect Park|-1877|-7613|Bk;D27|Parkside Av|-1813|-8317|Bk;D28|Church Av|-1939|-8847|Bk;D29|Beverley Rd|-2066|-9570|Bk;D30|Cortelyou Rd|-2015|-9915|Bk;D31|Newkirk Plaza|-1923|-10566|Bk;D32|Avenue H|-1825|-11213|Bk;D33|Avenue J|-1755|-11684|Bk;D34|Avenue M|-1637|-12510|Bk;D35|Kings Hwy|-1496|-13506|Bk;D37|Avenue U|-1344|-14550|Bk;D38|Neck Rd|-1279|-15000|Bk;D39|Sheepshead Bay|-1195|-15930|Bk;D40|Brighton Beach|-1804|-16963|Bk;D41|Ocean Pkwy|-2404|-17109|Bk;D42|W 8 St-NY Aquarium|-3032|-17129|Bk;D43|Coney Island-Stillwell Av|-3478|-16985|Bk;B12|9 Av|-4582|-9319|Bk;B13|Fort Hamilton Pkwy|-4581|-9917|Bk;B14|50 St|-4622|-10435|Bk;B15|55 St|-4680|-10972|Bk;B16|62 St|-4799|-11525|Bk;B17|71 St|-4965|-12291|Bk;B18|79 St|-5113|-12969|Bk;B19|18 Av|-5208|-13587|Bk;B20|20 Av|-4907|-13964|Bk;B21|Bay Pkwy|-4533|-14263|Bk;B22|25 Av|-3950|-14728|Bk;B23|Bay 50 St|-3692|-15714|Bk;N02|8 Av|-6050|-10569|Bk;N03|Fort Hamilton Pkwy|-5513|-10977|Bk;N04|New Utrecht Av|-4754|-11706|Bk;N05|18 Av|-4252|-12171|Bk;N06|20 Av|-3799|-12534|Bk;N07|Bay Pkwy|-3530|-13157|Bk;N08|Kings Hwy|-3404|-14035|Bk;N09|Avenue U|-3302|-14753|Bk;N10|86 St|-3225|-15282|Bk;J12|121 St|9424|-3285|Q;J13|111 St|8744|-3627|Q;J14|104 St|8070|-3876|Q;J15|Woodhaven Blvd|7459|-4021|Q;J16|85 St-Forest Pkwy|6748|-4181|Q;J17|75 St-Elderts Ln|6146|-4306|Q;J19|Cypress Hills|5690|-4459|Bk;J20|Crescent St|5586|-5211|Bk;J21|Norwood Av|5058|-5409|Bk;J22|Cleveland St|4670|-5572|Bk;J23|Van Siclen Av|4075|-5786|Bk;J24|Alabama Av|3488|-5901|Bk;J27|Broadway Junction|2994|-5622|Bk;J28|Chauncey St|2492|-5244|Bk;J29|Halsey St|1977|-4857|Bk;J30|Gates Av|1496|-4494|Bk;J31|Kosciuszko St|944|-4081|Bk;M11|Myrtle Av|366|-3650|Bk;M12|Flushing Av|-95|-3311|Bk;M13|Lorimer St|-625|-2909|Bk;M14|Hewes St|-1133|-2575|Bk;M16|Marcy Av|-1498|-2409|Bk;M18|Delancey St-Essex St|-4002|-1301|M;M19|Bowery|-4549|-1082|M;M20|Canal St|-5052|-1326|M;M21|Chambers St|-5348|-1866|M;M22|Fulton St|-5701|-2185|M;M23|Broad St|-5994|-2618|M;M01|Middle Village-Metropolitan Av|4252|-2071|Q;M04|Fresh Pond Rd|3722|-2651|Q;M05|Forest Av|3114|-2848|Q;M06|Seneca Av|2721|-3032|Q;M08|Myrtle-Wyckoff Avs|2329|-3403|Bk;M09|Knickerbocker Av|1712|-3489|Bk;M10|Central Av|1063|-3578|Bk;L01|8 Av|-5279|1089|M;L02|6 Av|-4791|817|M;L03|14 St-Union Sq|-4279|533|M;L05|3 Av|-3891|317|M;L06|1 Av|-3512|106|M;L08|Bedford Av|-1423|-1414|Bk;L10|Lorimer St|-867|-1774|Bk;L11|Graham Av|-342|-1718|Bk;L12|Grand St|-57|-2012|Bk;L13|Montrose Av|13|-2478|Bk;L14|Morgan Av|578|-2655|Bk;L15|Jefferson St|1442|-2604|Bk;L16|DeKalb Av|1820|-2915|Bk;L17|Myrtle-Wyckoff Avs|2397|-3361|Bk;L19|Halsey St|3030|-3829|Q;L20|Wilson Av|3033|-4591|Bk;L21|Bushwick Av-Aberdeen St|2931|-5251|Bk;L22|Broadway Junction|3101|-5693|Bk;L24|Atlantic Av|3113|-6084|Bk;L25|Sutter Av|3208|-6749|Bk;L26|Livonia Av|3326|-7343|Bk;L27|New Lots Av|3439|-7934|Bk;L28|East 105 St|3418|-8842|Bk;L29|Canarsie-Rockaway Pkwy|3218|-9279|Bk;S01|Franklin Av|-1335|-5499|Bk;S03|Park Pl|-1486|-6148|Bk;S04|Botanic Garden|-1623|-6641|Bk;A02|Inwood-207 St|1696|15370|M;A03|Dyckman St|1074|15083|M;A05|190 St|491|14363|M;A06|181 St|171|13547|M;A07|175 St|25|13068|M;A09|168 St|37|12325|M;A10|163 St-Amsterdam Av|9|11801|M;A11|155 St|-127|11190|M;A12|145 St|-356|10551|M;D13|145 St|-356|10551|M;A14|135 St|-645|9784|M;A15|125 St|-1041|9029|M;A16|116 St|-1255|8358|M;A17|Cathedral Pkwy (110 St)|-1532|7859|M;A18|103 St|-1809|7357|M;A19|96 St|-2084|6862|M;A20|86 St|-2440|6219|M;A21|81 St-Museum of Natural History|-2711|5725|M;A22|72 St|-3071|5075|M;A24|59 St-Columbus Circle|-3521|4264|M;A25|50 St|-3879|3613|M;A27|42 St-Port Authority Bus Terminal|-4195|3040|M;A28|34 St-Penn Station|-4504|2481|M;A30|23 St|-4896|1771|M;A31|14 St|-5204|1212|M;A32|W 4 St-Wash Sq|-5104|260|M;D20|W 4 St-Wash Sq|-5104|260|M;A33|Spring St|-5377|-420|M;A34|Canal St|-5503|-1022|M;A36|Chambers St|-5785|-1769|M;E01|World Trade Center|-5886|-1939|M;A38|Fulton St|-5710|-2204|M;A40|High St|-4263|-3413|Bk;A41|Jay St-MetroTech|-3993|-4192|Bk;A42|Hoyt-Schermerhorn Sts|-3796|-4622|Bk;A43|Lafayette Av|-2864|-4886|Bk;A44|Clinton-Washington Avs|-2180|-5203|Bk;A45|Franklin Av|-1421|-5412|Bk;A46|Nostrand Av|-880|-5517|Bk;A47|Kingston-Throop Avs|-73|-5575|Bk;A48|Utica Av|782|-5637|Bk;A49|Ralph Av|1621|-5697|Bk;A50|Rockaway Av|2366|-5751|Bk;A51|Broadway Junction|2926|-5752|Bk;A52|Liberty Av|3665|-6174|Bk;A53|Van Siclen Av|4188|-6378|Bk;A54|Shepherd Av|4998|-6219|Bk;A55|Euclid Av|5727|-6080|Bk;A57|Grant Av|6323|-5896|Bk;A59|80 St|6834|-5636|Q;A60|88 St|7468|-5584|Q;A61|Rockaway Blvd|8111|-5518|Q;A63|104 St|8631|-5376|Q;A64|111 St|9097|-5084|Q;A65|Ozone Park-Lefferts Blvd|9634|-4904|Q;H01|Aqueduct Racetrack|8780|-6445|Q;H02|Aqueduct-N Conduit Av|8937|-6876|Q;H03|Howard Beach-JFK Airport|9254|-7739|Q;H04|Broad Channel|10467|-13539|Q;H12|Beach 90 St|10659|-15804|Q;H13|Beach 98 St|10076|-16107|Q;H14|Beach 105 St|9485|-16341|Q;H15|Rockaway Park-Beach 116 St|8808|-16598|Q;H06|Beach 67 St|12070|-15481|Q;H07|Beach 60 St|12778|-15321|Q;H08|Beach 44 St|13834|-15258|Q;H09|Beach 36 St|14495|-14984|Q;H10|Beach 25 St|15070|-14464|Q;H11|Far Rockaway-Mott Av|15572|-14027|Q;D01|Norwood-205 St|5158|16120|Bx;D03|Bedford Park Blvd|4459|15945|Bx;D04|Kingsbridge Rd|3922|15249|Bx;D05|Fordham Rd|3564|14616|Bx;D06|182-183 Sts|3312|14036|Bx;D07|Tremont Av|2933|13404|Bx;D08|174-175 Sts|2519|12902|Bx;D09|170 St|2244|12168|Bx;D10|167 St|1819|11552|Bx;D11|161 St-Yankee Stadium|1211|10899|Bx;D12|155 St|151|11146|M;B04|21 St-Queensbridge|-240|2694|Q;B06|Roosevelt Island|-1119|3244|M;B08|Lexington Av/63 St|-2203|3855|M;B10|57 St|-3159|3782|M;D15|47-50 Sts-Rockefeller Ctr|-3486|3190|M;D16|42 St-Bryant Pk|-3760|2696|M;D17|34 St-Herald Sq|-4034|2195|M;D18|23 St|-4456|1434|M;D19|14 St|-4742|916|M;D21|Broadway-Lafayette St|-4741|-523|M;D22|Grand St|-4534|-1306|M;F14|2 Av|-4213|-735|M;F15|Delancey St-Essex St|-4058|-1268|M;F16|East Broadway|-4232|-1812|M;F18|York St|-3944|-3184|Bk;F20|Bergen St|-4290|-4881|Bk;F21|Carroll St|-4644|-5533|Bk;F22|Smith-9 Sts|-4721|-6281|Bk;F23|4 Av-9 St|-4199|-6649|Bk;F24|7 Av|-3400|-7094|Bk;F25|15 St-Prospect Park|-3331|-7752|Bk;F26|Fort Hamilton Pkwy|-3018|-8819|Bk;F27|Church Av|-3347|-9569|Bk;F29|Ditmas Av|-3220|-10451|Bk;F30|18 Av|-3119|-11159|Bk;F31|Avenue I|-3048|-11653|Bk;F32|Bay Pkwy|-2974|-12159|Bk;F33|Avenue N|-2885|-12786|Bk;F34|Avenue P|-2785|-13476|Bk;F35|Kings Hwy|-2730|-14113|Bk;F36|Avenue U|-2814|-14910|Bk;F38|Avenue X|-2889|-15627|Bk;F39|Neptune Av|-2916|-16586|Bk;F01|Jamaica-179 St|13175|-1931|Q;F02|169 St|12350|-2174|Q;F03|Parsons Blvd|11529|-2498|Q;F04|Sutphin Blvd|10907|-2732|Q;F05|Briarwood|10075|-2318|Q;F06|Kew Gardens-Union Tpke|9194|-1732|Q;F07|75 Av|8662|-1299|Q;G08|Forest Hills-71 Av|8054|-925|Q;G09|67 Av|7363|-387|Q;G10|63 Dr-Rego Park|6614|-17|Q;G11|Woodhaven Blvd|5970|346|Q;G12|Grand Av-Newtown|5296|780|Q;G13|Elmhurst Av|4891|1386|Q;G14|Jackson Hts-Roosevelt Av|4105|1852|Q;G15|65 St|3505|2190|Q;G16|Northern Blvd|2867|2547|Q;G18|46 St|2250|2929|Q;G19|Steinway St|1625|2992|Q;G20|36 St|946|2453|Q;G21|Queens Plaza|233|2112|Q;F09|Court Sq-23 St|-506|1987|Q;F11|Lexington Av/53 St|-2451|3067|M;F12|5 Av/53 St|-2971|3359|M;D14|7 Av|-3513|3658|M;G05|Jamaica Center-Parsons/Archer|11716|-3100|Q;G06|Sutphin Blvd-Archer Av-JFK Airport|11138|-3285|Q;G07|Jamaica-Van Wyck|10388|-3054|Q;G22|Court Sq|-323|1842|Q;G24|21 St|-820|1565|Q;G26|Greenpoint Av|-1219|150|Bk;G28|Nassau Av|-952|-598|Bk;G29|Metropolitan Av|-963|-1916|Bk;G30|Broadway|-870|-2662|Bk;G31|Flushing Av|-863|-3297|Bk;G32|Myrtle-Willoughby Avs|-763|-3944|Bk;G33|Bedford-Nostrand Avs|-1141|-4494|Bk;G34|Classon Av|-1693|-4579|Bk;G35|Clinton-Washington Avs|-2264|-4665|Bk;G36|Fulton St|-2984|-4773|Bk;101|Van Cortlandt Park-242 St|3494|17728|Bx;103|238 St|3301|17218|Bx;104|231 St|2967|16571|Bx;106|Marble Hill-225 St|2545|16092|M;107|215 St|2085|15522|M;108|207 St|1787|14986|M;109|Dyckman St|1220|14531|M;110|191 St|893|13939|M;111|181 St|540|13304|M;112|168 St-Washington Hts|-11|12308|M;113|157 St|-413|11582|M;114|145 St|-874|10748|M;115|137 St-City College|-1154|10243|M;116|125 St|-1550|9527|M;117|116 St-Columbia University|-2034|8652|M;118|Cathedral Pkwy (110 St)|-2265|8234|M;119|103 St|-2394|7731|M;120|96 St|-2726|7116|M;121|86 St|-3055|6528|M;122|79 St|-3368|6003|M;123|72 St|-3540|5393|M;124|66 St-Lincoln Center|-3561|4836|M;125|59 St-Columbus Circle|-3537|4258|M;126|50 St|-3699|3532|M;127|Times Sq-42 St|-4006|2815|M;128|34 St-Penn Station|-4307|2268|M;129|28 St|-4501|1916|M;130|23 St|-4695|1567|M;131|18 St|-4882|1229|M;132|14 St|-5078|872|M;133|Christopher St-Stonewall|-5307|381|M;134|Houston St|-5514|-195|M;135|Canal St|-5591|-796|M;136|Franklin St|-5643|-1189|M;137|Chambers St|-5843|-1616|M;138|WTC Cortlandt|-6090|-2022|M;139|Rector St|-6224|-2504|M;142|South Ferry|-6214|-3109|M;228|Park Place|-5805|-1887|M;229|Fulton St|-5616|-2291|M;230|Wall St|-5829|-2580|M;231|Clark St|-4479|-3621|Bk;232|Borough Hall|-4218|-4094|Bk;233|Hoyt St|-3802|-4392|Bk;234|Nevins St|-3416|-4648|Bk;235|Atlantic Av-Barclays Ctr|-3178|-5081|Bk;236|Bergen St|-2961|-5474|Bk;237|Grand Army Plaza|-2619|-6096|Bk;238|Eastern Pkwy-Brooklyn Museum|-2057|-6458|Bk;239|Franklin Av-Medgar Evers College|-1529|-6604|Bk;248|Nostrand Av|-883|-6696|Bk;249|Kingston Av|-182|-6746|Bk;250|Crown Hts-Utica Av|596|-6802|Bk;251|Sutter Av-Rutland Rd|1467|-7267|Bk;252|Saratoga Av|1997|-7631|Bk;253|Rockaway Av|2619|-7509|Bk;254|Junius St|3168|-7402|Bk;255|Pennsylvania Av|3805|-7277|Bk;256|Van Siclen Av|4269|-7186|Bk;257|New Lots Av|4717|-7098|Bk;241|President St-Medgar Evers College|-901|-6915|Bk;242|Sterling St|-915|-7487|Bk;243|Winthrop St|-860|-8165|Bk;244|Church Av|-807|-8812|Bk;245|Beverly Rd|-756|-9451|Bk;246|Newkirk Av-Little Haiti|-709|-10022|Bk;247|Flatbush Av-Brooklyn College|-644|-10816|Bk;601|Pelham Bay Park|9438|13632|Bx;602|Buhre Av|9063|13003|Bx;603|Middletown Rd|8746|12675|Bx;604|Westchester Sq-E Tremont Av|8187|12233|Bx;606|Zerega Av|7842|11854|Bx;607|Castle Hill Av|7489|11605|Bx;608|Parkchester|6679|11492|Bx;609|St Lawrence Av|6106|11300|Bx;610|Morrison Av-Soundview|5524|11079|Bx;611|Elder Av|5132|10974|Bx;612|Whitlock Av|4532|10745|Bx;613|Hunts Point Av|4171|10125|Bx;614|Longwood Av|3675|9585|Bx;615|E 149 St|3028|9142|Bx;616|E 143 St-St Mary's St|2728|8763|Bx;617|Cypress Av|2190|8390|Bx;618|Brook Av|1751|8635|Bx;619|3 Av-138 St|1169|8959|Bx;401|Woodlawn|5167|17370|Bx;402|Mosholu Pkwy|4669|16670|Bx;405|Bedford Park Blvd-Lehman College|4213|15964|Bx;406|Kingsbridge Rd|3613|15335|Bx;407|Fordham Rd|3287|14783|Bx;408|183 St|3047|14295|Bx;409|Burnside Av|2726|13742|Bx;410|176 St|2380|13189|Bx;411|Mt Eden Av|2135|12738|Bx;412|170 St|1874|12253|Bx;413|167 St|1569|11749|Bx;414|161 St-Yankee Stadium|1195|10908|Bx;415|149 St-Hostos|1067|9838|Bx;416|138 St-Grand Concourse|856|9264|Bx;621|125 St|203|8253|M;622|116 St|-137|7640|M;623|110 St|-359|7238|M;624|103 St|-631|6746|M;625|96 St|-934|6197|M;626|86 St|-1315|5509|M;627|77 St|-1676|4856|M;628|68 St-Hunter College|-2014|4246|M;629|59 St|-2359|3621|M;630|51 St|-2693|3018|M;631|Grand Central-42 St|-3109|2425|M;632|33 St|-3550|1790|M;633|28 St|-3734|1455|M;634|23 St-Baruch College|-3931|1098|M;635|14 St-Union Sq|-4214|520|M;636|Astor Pl|-4308|6|M;637|Bleecker St|-4611|-454|M;638|Spring St|-4820|-857|M;639|Canal St|-5077|-1247|M;640|Brooklyn Bridge-City Hall|-5410|-1885|M;418|Fulton St|-5864|-2185|M;419|Wall St|-6062|-2498|M;420|Bowling Green|-6248|-2803|M;423|Borough Hall|-4231|-4186|Bk;201|Wakefield-241 St|7540|19273|Bx;204|Nereid Av|7223|18744|Bx;205|233 St|6962|18166|Bx;206|225 St|6720|17591|Bx;207|219 St|6527|17132|Bx;208|Gun Hill Rd|6221|16459|Bx;209|Burke Av|6145|15736|Bx;210|Allerton Av|6129|15079|Bx;211|Pelham Pkwy|6106|14159|Bx;212|Bronx Park East|6035|13228|Bx;213|E 180 St|5611|12456|Bx;214|West Farms Sq-E Tremont Av|5057|12277|Bx;215|174 St|4409|11944|Bx;216|Freeman St|4061|11131|Bx;217|Simpson St|3960|10472|Bx;218|Intervale Av|3649|10261|Bx;219|Prospect Av|3225|9972|Bx;220|Jackson Av|2715|9628|Bx;221|3 Av-149 St|1876|9586|Bx;222|149 St-Hostos|1120|9842|Bx;301|Harlem-148 St|298|10451|M;302|145 St|317|10066|M;224|135 St|-65|9376|M;225|125 St|-463|8655|M;226|116 St|-812|8026|M;227|110 St-Malcolm X Plaza|-997|7690|M;501|Eastchester-Dyre Av|9209|17622|Bx;502|Baychester Av|8555|16549|Bx;503|Gun Hill Rd|7898|15532|Bx;504|Pelham Pkwy|7140|14358|Bx;505|Morris Park|6706|13844|Bx;701|Flushing-Main St|9277|3295|Q;702|Mets-Willets Point|7962|2741|Q;705|111 St|7143|2419|Q;706|103 St-Corona Plaza|6521|2211|Q;707|Junction Blvd|5945|2131|Q;708|90 St-Elmhurst Av|5347|2049|Q;709|82 St-Jackson Hts|4749|1966|Q;710|74 St-Broadway|4101|1876|Q;711|69 St|3678|1817|Q;712|61 St-Woodside|3123|1740|Q;713|52 St|2316|1575|Q;714|46 St-Bliss St|1819|1462|Q;715|40 St-Lowery St|1348|1534|Q;716|33 St-Rawson St|759|1624|Q;R09|Queensboro Plaza|-17|2291|Q;718|Queensboro Plaza|-17|2291|Q;719|Court Sq|-444|1895|Q;720|Hunters Point Av|-752|1360|Q;721|Vernon Blvd-Jackson Av|-1146|1406|Q;723|Grand Central-42 St|-3040|2386|M;724|5 Av|-3540|2652|M;725|Times Sq-42 St|-4023|2836|M;902|Times Sq-42 St|-3900|2892|M;901|Grand Central-42 St|-3306|2535|M;726|34 St-Hudson Yards|-5223|2881|M;Q05|96 St|-603|6047|M;Q04|86 St|-995|5331|M;Q03|72 St|-1554|4319|M";
+const TRAIN_TRACKS = {"1":["-3875 3066 -1267 -2309 -342 -792 -19 -77 -155 -1185 -22 -49 -262 -440 -118 -157 -55 -221 -225 -689 1 -65 27 -90 69 -77 90 -81","3519 17793 -203 -541 -85 -188 -361 -669 -41 -44 -124 -94 -327 -328 -151 -167 -51 -79 -450 -803 -57 -43 -331 -163 -48 -39 -39 -50 -2070 -3734 -1481 -2690 -38 -104 -28 -242 -39 -116 -604 -1092 -171 -273 -199 -352 -61 -140 -85 -359 -20 -152 -10 -157 -7 -268 9 -503 35 -227 -23 -215 -50 -191 -176 -378 -74 -253 -34 -73"],"A":["-310 10638 -117 -223 -384 -1037 -65 -116 -157 -213 -71 -128 -10 -54 20 -172 -9 -49 -19 -48 -1070 -1909 -71 -146 -1207 -2185 -694 -1240 -74 -147 -1028 -1860 -16 -61 9 -60 226 -497 13 -45 -3 -44 -13 -42 -119 -220 -102 -217 -220 -705 -12 -76 4 -354 -11 -68 -396 -668 -14 -53 12 -49 38 -43 313 -212 43 -37 405 -668 69 -86 87 -78 117 -73 340 -126 119 -26 238 -19 59 -25 49 -46 35 -66 8 -80 -31 -624 -35 -155 18 -60 48 -46 237 -126 302 -136 148 -33 193 23 80 -10 281 -137 394 -209 1218 -347 91 -13 3572 -250 559 11 393 -60 75 -32 28 -27 20 -36 81 -380 26 -66 29 -36 36 -27 42 -16 45 -6 2320 445 57 30 198 176 92 72 54 27 108 37 1312 111 307 71","11007 -15217 17 -82 3 -58 -9 -69 -21 -68 -33 -64 -44 -61 -51 -53 -61 -44 -857 -443 -568 -213 -235 -98 -462 -165","15652 -13962 -334 -238 -108 -87 -91 -97 -126 -184 -60 -62 -643 -505 -66 -39 -76 -30 -697 -100 -287 -31 -111 -2 -263 23 -158 -8 -420 -129 -689 -107 -67 7 -83 20 -143 44 -68 35 -53 43 -43 54 -30 55 -29 83","8310 -5462 58 -10 40 -33 106 -231 703 -1904 170 -485 1058 -5339 41 -152 521 -1601","9739 -4879 -338 -51 -49 -14 -399 -207 -236 -168 -73 -42 -95 -38 -239 -63","1789 15414 -182 -69 -514 -242 -96 -63 -195 -154 -76 -84 -69 -101 -369 -692 -36 -102 -88 -367 -183 -588 11 -67 81 -100 18 -63 -23 -134 -10 -144 -52 -281 -15 -242 15 -212 -4 -70 -226 -760 -54 -164 -32 -77"],"L":["-5350 1128 2571 -1432 77 -54 1707 -1402 54 -16 132 0 578 72 49 -13 32 -43 100 -277 18 -81 65 -519 18 -45 34 -32 31 -12 33 -2 148 31 162 18 790 170 41 2 35 -9 41 -24 709 -585 1049 -776 143 -124 25 -40 14 -45 2 -48 -10 -45 -57 -96 -128 -154 -164 -259 -49 -164 -16 -206 7 -65 30 -91 122 -228 90 -345 3 -144 -38 -211 0 -57 58 -295 23 -74 135 -689 229 -1212 -3 -64 -19 -64 -349 -757"],"FS":["-1329 -5450 -11 -166 -463 -1688 -35 -107 -41 -71 -7 -55"],"J":["-5384 -1925 -31 -42 -88 -33 -35 -22 -149 -145 -251 -335 -56 -116","-5383 -1925 98 202 254 437 173 266 34 27 41 7 838 -338 108 -55 2055 -823 36 -24 122 -126 597 -271 59 -33 2531 -1890 1325 -998 462 -360 38 -17 849 166 862 362 588 219 20 23 4 34 -136 563 9 26 21 18 188 98 246 81 519 114 229 40 410 36 74 25 270 130 375 96 77 9 292 5 163 27 59 23 57 33 207 184 321 227 173 60 360 79 176 57 73 3 72 -21 48 -33 158 -153 118 -84 88 -39 104 -11 84 13 102 28 268 96 284 115 250 88 363 113"],"6":["-5468 -1954 67 78 43 72 46 197 19 44 458 678 76 191 142 228 88 158 150 232 98 131 28 79 44 258 3 57 -13 102 11 49 867 1564","9519 13687 -169 -103 -45 -45 -19 -46 -56 -231 -56 -125 -41 -57 -460 -477 -407 -284 -593 -653 -40 -34 -58 -17 -1001 -142 -1265 -475 -393 -45 -267 -20 -60 -23 -29 -32 -16 -41 -53 -407 -29 -73 -43 -64 -140 -127 -191 -79 -42 -30 -581 -734 -55 -33 -269 -102 -81 -37 -81 -56 -168 -146 -26 -32 -18 -36 -82 -302 -23 -52 -48 -47 -204 -125 -40 -16 -41 -4 -40 7 -42 19 -928 511 -215 127 -32 25 -90 94 -43 30 -43 13 -44 -3 -40 -14 -40 -29 -87 -96 -251 -354 -3422 -6180 -19 -24 -24 -16 -152 -40 -35 -21 -28 -38 -95 -182"],"GS":["-3306 2534 -530 289 -39 29 -27 35"],"B":["-1799 -16972 96 28 39 34 426 770 30 70 15 66 14 254 -8 128 -37 290 -577 4017 -262 1773 -1 89 12 89 251 1085 3 128 -46 369 -46 319 -27 79 -220 424 -929 1707 -22 76 -59 398 -11 37 -29 34 -95 49 -178 129 -19 35 -92 240","-3571 -4256 0 1","-3571 -4255 -1 0","-3571 -4255 -285 773 -487 1145 -282 688 -3 78 9 51 259 661 2 65 -30 100 -33 37 -58 32 -319 123 -124 68 -294 199 -39 54 -14 64 16 68 117 240 1795 3272 5 66 -11 30 -23 28 -290 154 -36 27 -28 57 8 66 1462 2641 72 146 1073 1915 17 47 9 51 -20 170 11 54 71 128 155 209 64 110 392 1059 131 243 114 191 103 228 34 38 43 24 139 23 190 -1 446 -34 65 -12 59 -25 216 -157 88 -46 96 -37 60 -13 53 4 53 20 43 35 38 57 108 303 86 175 70 109 343 472 72 123 49 128 109 421 33 81 104 134 213 207 81 111 465 771 177 389 130 318 81 158 150 238 238 412 63 72 150 122 47 49 103 151 63 129"],"4":["596 -6801 -1893 138 -696 192 -291 117 -189 57 -44 33 -35 46 -883 1606 -30 39 -704 372 -489 101 -311 72 -151 51 -143 66 -119 73 -111 83 -494 434 -235 185 -32 35 -24 42 -16 52 -6 55 7 51 17 47 97 171 352 560 43 40 285 102 105 116 43 79 37 174 20 48 459 679 76 191 142 228 76 138 149 232 107 144 31 81 44 255 4 65 -13 102 11 49 867 1564","5209 17443 -263 -452 -524 -604 -26 -51 -80 -235 -35 -59 -215 -223 -68 -53 -185 -119 -49 -53 -531 -903 -305 -651 -418 -615 -727 -1341 -27 -39 -69 -64 -26 -34 -574 -1285 -9 -52 3 -55 90 -351 3 -58 -163 -471 -97 -320 -442 -624 -3460 -6246 -19 -24 -24 -16 -152 -40 -35 -21 -28 -38 -95 -182"],"Q":["-3471 -16984 13 -97 36 -42 55 -23 187 -28 80 14 195 80 50 15 55 1 371 -40 92 0 80 15 457 123","-1802 -16960 90 26 37 32 426 767 28 69 15 64 13 262 -7 117 -38 289 -577 4018 -262 1773 -1 91 12 90 236 1005 19 108 -4 125 -89 667 -25 69 -207 398 -381 695 -10 44 -541 986 -27 86 -73 433 -26 29 -92 46 -157 109 -43 51 -347 933 -829 1940 -36 51 -49 47 -233 131 -195 188 -18 28 -5 26 11 34 846 1330 164 937 28 302 145 1049 113 471 42 123 60 127 541 976 58 68 76 48 86 20 89 -9 86 -41 145 -119 70 -49 596 -327 53 -17 45 0 46 11 49 29 63 79 92 182 1462 2631"],"7":["-5578 2240 536 962 38 41 45 26 50 15 52 0 85 -29 617 -342 380 -219 40 -10 69 9 39 -6 219 -104 341 -183 1642 -913 97 -39 437 -109 50 -5 218 70 200 108 24 34 4 41 -72 150 -6 31 63 257 28 61 162 246 23 22 30 8 33 -9 178 -101 116 -83 165 -196 201 -266 59 -46 70 -17 1301 -206 57 15 457 185 278 66 213 14 3688 515 1395 536 259 106 394 205 246 65 303 137 113 40"],"F":["-3471 -16984 21 -98 32 -36 46 -20 164 -28 57 0 62 17 151 62 22 36 -16 239 18 331 -11 154 32 648 172 1689 -16 176 -356 2473 -141 985 -54 314 -75 653 8 90 38 81 62 67 176 115 37 57 19 70 3 100 -6 103 -18 140 -50 254 -23 42 -32 37 -222 173 -29 44 -11 50 6 58 37 91 49 95 172 274 17 49 3 47 -20 62 -43 50 -597 400 -72 38 -138 38 -56 24 -431 273 -247 195 -75 85 -33 67 -9 58 8 60 119 324 211 367 472 918 37 99 24 358 48 1074 -3 101 -18 110 -36 106 -154 267 -36 88 -37 164 -15 203 7 105 12 60 243 623 14 85 -9 45 -21 40 -32 36 -42 27 -456 191 -270 102 -129 68 -305 206 -39 55 -14 65 23 80 110 226 157 292 1581 2867 78 109 33 19 52 6 174 -71 196 -109 132 -85 773 -432 129 -94 439 -401 151 -99 101 -46 101 -33 792 -200 52 2 47 14 319 158 170 118 92 111 55 54 69 41 64 23 73 7 437 9 90 10 595 174 103 18 114 -7 400 -82 68 1 211 30 56 -6 55 -19 1749 -977 295 -191 134 -116 107 -113 34 -64 178 -412 43 -64 59 -51 65 -33 451 -175 102 -58 149 -107 84 -50 1037 -511 165 -120 161 -174 93 -80 616 -368 432 -282 74 -58 195 -182 187 -147 208 -131 527 -272 46 -43 36 -51 134 -299 101 -182 61 -65 78 -40 97 -12 101 25 859 315 679 260 279 134 174 71 117 30 314 49 694 220"],"G":["-3325 -9636 -31 267 4 53 15 49 31 53 46 51 185 123 35 48 19 59 8 100 -4 106 -20 162 -39 222","-3156 -7264 22 -36 13 -42 1 -43 -10 -41 -215 -359 -50 -113 -10 -68 11 -46 25 -40 233 -185 35 -45 24 -59","-4134 -4593 0 0","-4134 -4593 -382 -744 -200 -347 -119 -323 -6 -63 12 -60 37 -65 79 -85 255 -197 413 -260 183 -57 63 -30 602 -403 40 -36","-4134 -4593 0 0","-332 1837 -415 -223 -409 -286 -57 -57 -43 -67 -30 -75 -12 -80 -1 -244 85 -686 19 -106 44 -138 300 -697 22 -73 -3 -51 -17 -48 -31 -42 -130 -136 -23 -51 -6 -58 176 -1450 -1 -565 160 -994 -1 -48 -16 -44 -47 -49 -65 -23 -1908 -290 -521 -68 -67 4 -182 47 -246 109 -248 125 -37 3 -36 -10 -29 -22 -27 -37"],"M":["4275 -2004 -41 -121 -40 -159 -155 -225 -43 -45 -68 -34 -220 -63 -292 -101 -618 -196 -33 -29 -308 -386 -29 -24 -1842 -261 -30 -14 -44 -53 -30 -9 -1455 1079 -648 299 -151 147 -2063 826 -103 55 -402 158 -31 40 -12 39 35 239 -27 114 -24 51 -30 26 -50 26 -371 147 -333 219 -43 35 -26 37 -15 50 1 47 17 50 111 226 177 328 1282 2329 675 1208 30 39 41 36 43 21 70 12 56 -8 86 -34 1181 -659 792 -458 560 -374 430 -303 47 -21 37 -1 35 11 105 89 60 32 56 16 527 18 90 13 50 17 29 22 29 36 207 347 145 227 38 31 47 18 54 4 47 -15 853 -538 1828 -1024 272 -173 140 -115 134 -137 36 -67 177 -414 44 -62 58 -49 61 -31 451 -175 103 -58 149 -107 82 -49 1012 -496 98 -63 89 -68 168 -181 85 -74 414 -250"],"5":["5940 12971 20 71 118 272 12 53 74 2896 7 62 109 248 150 310 731 1744 219 347 96 188 114 174","-640 -10888 -286 3531 -1 92 32 451 -5 40 -16 34 -29 27 -34 16 -84 14 -261 26 -494 134 -201 61 -260 106 -159 44 -54 27 -60 67 -883 1606 -30 39 -704 372 -492 102 -314 74 -156 52 -148 71 -101 63 -96 71 -511 447 -234 184 -46 57 -27 72 -3 87 27 79 93 163 357 567 40 31 281 100 60 60 57 73 34 70 34 166 20 48 459 679 76 191 142 228 76 138 149 232 107 144 31 81 44 255 4 65 -13 102 11 49 867 1564","9341 17897 -186 -397 -96 -173 -1043 -1599 -906 -1421 -71 -103 -78 -92 -308 -319 -635 -686 -78 -136 -90 -257 -53 -74 -236 -248 -29 -22 -158 -39 -55 -7 -56 12 -82 44 -30 -1 -19 -12 -67 -90 -36 -26 -102 -47 -158 -18 -82 -28 -221 -164 -49 -49 -310 -675 -26 -70 -12 -88 -5 -534 -7 -35 -20 -28 -905 -614 -217 -128 -232 -175 -64 -28 -129 -3 -282 28 -40 -9 -98 -46 -72 -3 -726 244 -233 86 -35 -2 -20 -13 -12 -19 -4 -29 48 -108 -106 -347 -438 -618 -3460 -6246 -19 -24 -24 -16 -152 -40 -35 -21 -28 -38 -95 -182"],"H":["10435 -13440 46 -177 525 -1615 17 -88 0 -67 -18 -79 -33 -79 -71 -95 -92 -75 -797 -415 -130 -57 -501 -185 -135 -60 -557 -201"],"E":["10171 -2537 116 -243 165 -463 28 -38 38 -32 87 -48 60 -23 100 -22 93 10 303 119 264 93 383 119","-5708 -1623 -2 -4","-5708 -1623 -28 -84 -199 -320 49 76","-154 1931 -67 -15 -68 8 -762 198 -167 64 -96 55 -90 64 -439 402 -105 77 -1117 630 -605 323 -70 22 -63 -19 -16 -11 -296 -531 -1156 -2107 -10 -55 10 -54 225 -491 12 -45 0 -43 -16 -46 -119 -220 -101 -217 -220 -706 -12 -77 4 -348 -9 -66 -201 -346","-153 1933 244 111 134 74 101 78 139 153 77 51 77 29 72 8 437 9 91 10 595 174 99 17 114 -5 408 -84 63 2 208 30 52 -4 52 -16 1748 -976 248 -156 140 -111 150 -150 38 -69 175 -409 43 -64 52 -48 78 -43 450 -174 104 -59 145 -104 83 -50 949 -463 124 -71 138 -105 153 -167 95 -82 619 -370 429 -279 71 -56 197 -186 189 -147 207 -130 532 -277 43 -40 32 -48 123 -276"],"C":["-310 10638 -117 -223 -384 -1037 -65 -116 -157 -213 -71 -128 -10 -54 20 -172 -9 -49 -19 -48 -1070 -1909 -71 -146 -1207 -2185 -694 -1240 -74 -147 -1028 -1860 -16 -61 9 -60 226 -497 13 -45 -3 -44 -13 -42 -119 -220 -102 -217 -220 -705 -12 -76 4 -354 -11 -68 -394 -665 -16 -46 6 -46 42 -53 315 -215 43 -37 405 -668 69 -86 87 -78 117 -73 344 -127 118 -27 233 -17 56 -23 48 -39 38 -68 11 -77 -31 -634 -35 -140 11 -60 31 -43 66 -44 206 -106 291 -130 151 -33 190 23 79 -10 282 -137 396 -209 1264 -355 3617 -255 556 11 404 -63 70 -33 45 -61 79 -375 23 -64 55 -60 75 -29 83 6 1896 368","56 12431 -51 -275 -14 -234 15 -217 -5 -74 -225 -753 -54 -163 -32 -77"],"W":["-5187 -1133 846 1330 164 937 28 302 145 1049 113 471 43 125 61 131 472 850 27 32 41 17 45 -10 160 -126 106 -68 201 -34 48 -18 1860 -1049 231 -160 432 -244 67 -59 204 -120 97 -76 52 -10 48 28 123 157 85 74 27 36 1106 1791 319 364 457 493","-5187 -1133 -365 -567 -62 -110 -143 -210 -24 -19 -23 -6 -64 22 -25 3 -22 -9 -20 -19 -300 -572 -8 -58 58 -109 47 -305"],"R":["-3292 -4668 37 -33 17 -41 26 -237 -3 -38 -12 -36 -492 -956 -712 -1128 -2033 -2591 -315 -393 -134 -153 -36 -53 -128 -347 -410 -1369 -216 -674","-3291 -4668 -152 106 -30 29 -103 262 -35 39 -39 10 -466 22 -43 9 -37 28 -45 98 -36 32 -725 264 -135 59 -888 459 -57 37 -32 39 -16 46 -31 158 -24 184 -58 108 6 55 302 576 20 19 22 9 25 -3 64 -22 23 6 24 19 143 210 62 110 365 567","-5187 -1133 846 1330 164 937 28 302 145 1049 113 471 43 125 61 131 472 850 27 32 41 17 45 -10 160 -126 106 -68 199 -33 49 -19 1857 -1046 208 -145 95 -57","8139 -970 -415 251 -86 74 -167 181 -89 68 -97 62 -1012 497 -83 49 -148 106 -102 58 -452 175 -61 31 -59 50 -46 64 -177 414 -36 66 -132 135 -140 115 -272 174 -1828 1024 -860 541 -47 10 -47 -5 -43 -17 -35 -32 -349 -570 -53 -54 -59 -23 -80 -13 -483 -12 -102 -20 -61 -30 -52 -38 -134 -150 -63 -55 -217 -141 -45 -18 -50 -1 -50 20 -145 126 -22 33 -11 38 6 173 -17 54 -57 56 -190 111"],"3":["-3875 3066 -1268 -2310 -346 -801 -16 -70 -153 -1174 -23 -57 -236 -396 -10 -34 6 -28 20 -26 183 -117 152 -197 13 -48 -15 -34 -237 -317 -76 -114 -21 -55 -6 -41 10 -37 23 -35 247 -263 71 -59 78 -50 575 -272 522 -195 43 -25 20 -37 10 -96 57 -181 67 -165 21 -30 36 -29 639 -337 37 -32 895 -1626 46 -55 59 -36 163 -47 298 -118 389 -112 311 -79 2372 -173 85 -15 45 -25 39 -41 60 -156 33 -51 418 -494 32 -27 37 -12 51 3 2914 571","266 10464 178 -100 17 -32 -8 -42 -54 -100 -71 -90 -358 -659 -913 -1642 -100 -159 -29 -29 -40 -17 -563 -159 -64 -8 -79 23 -472 264 -52 9 -48 -17 -24 -25 -600 -1082 -165 -263 -199 -350 -53 -116 -45 -164 -48 -216 -22 -171 -16 -369 8 -540 36 -240 -26 -221 -48 -179 -175 -378 -74 -253 -34 -73"],"2":["-3875 3066 -1268 -2310 -346 -798 -16 -73 -153 -1174 -23 -56 -236 -397 -10 -34 6 -28 21 -26 182 -117 152 -197 13 -48 -17 -37 -301 -410 -32 -75 -2 -58 31 -54 230 -246 70 -62 87 -59 583 -276 555 -211 30 -44 10 -98 60 -189 64 -157 21 -30 36 -29 665 -357 906 -1638 53 -62 61 -33 148 -40 271 -110 189 -57 508 -140 262 -24 85 -16 34 -15 28 -29 13 -30 4 -36 -32 -451 1 -89 286 -3535","-3875 3066 34 73 74 253 176 378 50 191 23 215 -35 227 -9 503 7 268 10 157 21 153 86 365 60 137 198 348 169 270 608 1090 51 28 59 -6 475 -266 78 -23 64 8 557 157 56 27 47 58 68 113 918 1651 194 362 42 54 56 35 51 11 385 30 97 -2 98 -14 112 -30 1004 -339 62 5 90 45 42 10 351 -30 64 6 51 21 237 178 220 130 911 622 14 46 5 532 13 94 312 702 49 72 198 156 59 36 81 27 153 16 96 44 38 26 67 89 25 16 38 1 82 -43 52 -11 207 45 202 201 97 113 24 48 103 296 119 275 12 48 74 2892 9 75 260 560 730 1742 215 340 96 186 118 181"],"N":["-3292 -4668 37 -33 17 -41 26 -237 -3 -38 -12 -36 -492 -956 -712 -1128 -875 -1121 -1468 -1857 -24 -45 -7 -38 16 -62 44 -45 287 -113 394 -142 107 -71 335 -258 725 -586 71 -94 105 -201 45 -58 926 -746 64 -66 60 -102 39 -105 36 -176 341 -2390 -3 -153 -65 -299 -101 -416 -111 -346 -2 -62 21 -295","-3291 -4668 -160 113 -35 44 -347 933 -831 1944 -37 51 -46 43 -231 128 -196 190 -18 25 -6 27 11 37 846 1330 164 937 28 302 145 1049 112 467 41 122 57 123 475 857","-3315 4062 43 42 27 7 28 -4 270 -194 214 -40 45 -18 1861 -1049 231 -160 432 -244 67 -59 204 -120 97 -76 25 -10 27 0 48 28 123 157 85 74 27 36 1106 1791 319 364 457 493"],"D":["-3284 -4658 -159 112 -33 44 -380 1020 -487 1145 -281 683 -4 82 9 52 259 661 2 65 -30 100 -33 37 -58 32 -311 120 -126 66 -300 204 -37 50 -15 60 14 74 118 242 1795 3272 5 66 -11 30 -23 28 -290 154 -37 29 -27 62 11 63 1459 2637 72 146 1073 1915 17 47 9 51 -20 170 11 54 71 128 155 209 64 110 392 1059 131 243 112 189 112 239 34 33 42 23 142 21 188 -2 447 -35 62 -13 57 -24 209 -153 84 -45 89 -37 62 -15 51 -1 52 14 46 30 49 68 111 310 87 175 69 107 341 470 72 120 50 129 109 423 32 80 105 135 215 210 86 119 459 761 176 388 129 313 75 150 157 251 242 419 64 70 174 145 102 143 63 112 103 261 26 47 35 31 44 19 47 4 46 -12 540 -315 153 -97","-3284 -4658 39 -32 18 -43 28 -234 -6 -67 -498 -974 -738 -1165 -1068 -1360 -8 -25 8 -26 25 -25 1000 -788 24 -30 10 -34 -13 -52 -91 -105 -22 -49 -10 -381 -84 -872 -542 -2519 -4 -53 16 -197 20 -47 39 -40 1278 -1022 40 -45 10 -34 149 -1019 20 -37 72 -58 41 -52 54 -102 30 -95 5 -86 -14 -128 -47 -189 32 -341"]};
+
+const TR = {
+  cv:document.createElement('canvas'), g:null, base:document.createElement('canvas'), F:null, frame:'',
+  stops:null, idx:new Map(), tracks:{}, ways:{}, paths:new Map(), sprites:{},
+  feeds:TRAIN_FEEDS.map(()=>({ok:0, ts:0, keys:new Set()})), trains:new Map(),
+  busy:false, nextPoll:0, okAt:0, okN:0, skew:0, blocked:false, failed:false,
+  lastDraw:0, lastTrail:0, rings:[], arrived:[], sel:null, count:[0,0,0,0,0], total:0, standing:0
+};
+TR.g=TR.cv.getContext('2d');
+/* trainNow — Unix seconds; a device clock running behind the MTA's is put right */
+const trainNow = () => Date.now()/1000 + TR.skew;
+/* trainLine — a feed's route id as a line: express variants (6X) join their line */
+const trainLine = r => r.length>1 && r.endsWith('X') ? r.slice(0,-1) : r;
+
+/* ---------------------------------------------------------------------
+   loadTrainMap — unpacks the stations and tracks (once): each track piece
+   as its points and the distance along it to each. A line comes in pieces
+   that meet end to end, so its ways through are the pieces themselves plus
+   every two or three of them joined where they touch
+   --------------------------------------------------------------------- */
+function loadTrainMap(){
+  if(TR.stops) return;
+  TR.stops=TRAIN_STATIONS.split(';').map((s,i)=>{ const [id,name,x,y,b]=s.split('|'); TR.idx.set(id,i); return {id, name, x:+x, y:+y, b}; });
+  for(const l in TRAIN_TRACKS) TR.tracks[l]=TRAIN_TRACKS[l].map(s=>{
+    const d=s.split(' ').map(Number), p=[], at=[0]; let x=0, y=0;
+    for(let i=0;i<d.length;i+=2){ x+=d[i]; y+=d[i+1]; const n=p.length; p.push([x,y]); if(n) at.push(at[n-1]+Math.hypot(x-p[n-1][0],y-p[n-1][1])); }
+    return {p, at};
+  });
+  const ends=[[0,0],[0,1],[1,0],[1,1]], join=(a,b,i,j)=>{   // a's end i (0 first, 1 last) laid onto b's end j
+    const p=[...(i?a.p:[...a.p].reverse()), ...(j?[...b.p].reverse():b.p)], at=[0]; for(let n=1;n<p.length;n++) at.push(at[n-1]+Math.hypot(p[n][0]-p[n-1][0],p[n][1]-p[n-1][1]));
+    return {p, at, of:[...(a.of||[a]),b]}; };
+  for(const l in TR.tracks){ const own=TR.tracks[l]; let last=own; TR.ways[l]=[...own];
+    for(let round=0;round<2;round++){ const more=[]; for(const a of last) for(const b of own) if(b!==a && !(a.of||[]).includes(b)) for(const [i,j] of ends){
+      const p=a.p[i?a.p.length-1:0], q=b.p[j?b.p.length-1:0]; if(Math.hypot(p[0]-q[0],p[1]-q[1])<TUNING.TRAIN_JOIN_M) more.push(join(a,b,i,j)); }
+      TR.ways[l].push(...more); last=more; } }
+}
+
+/* trainStop — a stop's index from its realtime id ("R20N" is station R20, uptown side), -1 if unknown */
+function trainStop(id){
+  if(!id) return -1;
+  return TR.idx.get(id) ?? TR.idx.get(id.slice(0,-1)) ?? -1;
+}
+
+/* ---------------------------------------------------------------------
+   decodeFeed — reads one GTFS-realtime message (protobuf) by walking its
+   wire format, keeping only what is used: the feed's time, and per trip
+   its line, whether a train is assigned to it, the stop it is at or
+   heading to, and the predicted times of the stops ahead (skipped stops
+   left out). A trip's two halves come separately and are joined here.
+   Throws on a damaged message
+   --------------------------------------------------------------------- */
+function decodeFeed(b){
+  let p=0;
+  const vint=()=>{ let v=0, m=1; for(let i=0;i<10;i++){ if(p>=b.length) throw Error('cut short'); const c=b[p++]; v+=(c&127)*m; if(c<128) return v; m*=128; } throw Error('damaged'); };
+  // calls on(field, wire, end) for each field up to `end`; what it doesn't read is stepped over
+  const each=(end,on)=>{ while(p<end){ const t=vint(), f=Math.floor(t/8), w=t&7;
+    if(w===2){ const n=vint(), e=p+n; if(e>end) throw Error('damaged'); on(f,w,e); p=e; }
+    else if(w===0) on(f,w,vint());
+    else if(w===5) p+=4; else if(w===1) p+=8; else throw Error('damaged'); } };
+  const str=e=>{ let s=''; while(p<e) s+=String.fromCharCode(b[p++]); return s; };
+  const desc=(e,t)=>each(e,(f,w,x)=>{ if(w!==2) return; if(f===1) t.id=str(x); else if(f===3) t.date=str(x); else if(f===5) t.route=str(x);
+    else if(f===1001){ t.ext=true; each(x,(f2,w2,x2)=>{ if(f2===2&&w2===0&&x2) t.assigned=true; }); } });
+  const time=e=>{ let v=0; each(e,(f,w,x)=>{ if(f===2&&w===0) v=x; }); return v; };
+  let ts=0; const trips=new Map();
+  each(b.length,(f,w,e)=>{
+    if(f===1&&w===2) each(e,(f2,w2,x)=>{ if(f2===3&&w2===0) ts=x; });
+    else if(f===2&&w===2){
+      const t={id:'',date:'',route:'',ext:false,assigned:false}; let gone=false;
+      each(e,(f2,w2,x)=>{
+        if(f2===2&&w2===0) gone=!!x;
+        else if(f2===3&&w2===2){ t.stops=[]; each(x,(f3,w3,y)=>{ if(w3!==2) return; if(f3===1) desc(y,t); else if(f3===2){
+          const s={id:'',arr:0,dep:0}; let skip=false;
+          each(y,(f4,w4,z)=>{ if(f4===2&&w4===2) s.arr=time(z); else if(f4===3&&w4===2) s.dep=time(z); else if(f4===4&&w4===2) s.id=str(z); else if(f4===5&&w4===0) skip=z===1; });
+          if(s.id&&!skip) t.stops.push(s); } }); }
+        else if(f2===4&&w2===2){ t.veh={stop:'',status:2,ts:0}; each(x,(f3,w3,y)=>{ if(f3===1&&w3===2) desc(y,t); else if(f3===4&&w3===0) t.veh.status=y; else if(f3===5&&w3===0) t.veh.ts=y; else if(f3===7&&w3===2) t.veh.stop=str(y); }); }
+      });
+      if(gone||!t.id) return;
+      const key=t.id+'|'+t.date, o=trips.get(key);
+      if(!o) trips.set(key,t);
+      else { if(t.stops) o.stops=t.stops; if(t.veh) o.veh=t.veh; o.route=o.route||t.route; o.ext=o.ext||t.ext; o.assigned=o.assigned||t.assigned; }
+    }
+  });
+  if(!ts) throw Error('not a feed');
+  return {ts, trips};
+}
+
+/* ---------------------------------------------------------------------
+   pollTrains — fetches every feed at once and takes in each as it lands.
+   One that fails keeps its last trains running on their predictions; if
+   none has ever answered, the caption on the stage says why
+   --------------------------------------------------------------------- */
+async function pollTrains(){
+  if(TR.busy||TR.blocked) return;
+  TR.busy=true; let ok=0;
+  await Promise.all(TRAIN_FEEDS.map(async (name,i)=>{
+    const ac=new AbortController(), to=setTimeout(()=>ac.abort(), TUNING.TRAIN_TIMEOUT_MS);
+    try{
+      const r=await fetch(TRAIN_URL+name, {cache:'no-store', signal:ac.signal});
+      if(!r.ok) throw Error(r.status);
+      takeFeed(i, decodeFeed(new Uint8Array(await r.arrayBuffer()))); ok++;
+    }catch(e){} finally{ clearTimeout(to); }
+  }));
+  TR.busy=false; TR.failed=!ok; TR.okN=ok; if(ok) TR.okAt=Date.now();
+  TR.nextPoll=performance.now()+(ok ? TUNING.TRAIN_POLL_MS : TUNING.TRAIN_RETRY_MS);
+}
+/* the browser itself refusing the address (a page not allowed to reach other sites): no use trying again */
+document.addEventListener('securitypolicyviolation', e=>{ if(String(e.blockedURI).includes('mta.info')) TR.blocked=true; });
+
+/* ---------------------------------------------------------------------
+   takeFeed — a feed's trains, matched to the ones already on the map. A
+   trip counts as a train when it has a position, a train is assigned to
+   it, and that position is neither in the future (a departure still to
+   come) nor stale. Then its timeline is rebuilt from what is new
+   --------------------------------------------------------------------- */
+function takeFeed(i, feed){
+  const F=TR.feeds[i], keys=new Set(), T=TUNING;
+  if(feed.ts > Date.now()/1000+TR.skew+2) TR.skew=feed.ts-Date.now()/1000;
+  const now=trainNow();
+  for(const [key,tr] of feed.trips){
+    if(!tr.veh || (tr.ext&&!tr.assigned) || (tr.veh.ts && (tr.veh.ts>feed.ts+T.TRAIN_PLAN_S || feed.ts>tr.veh.ts+T.TRAIN_STALE_S))) continue;
+    const line=trainLine(tr.route), k=TRAIN_VOICE[line]; if(k===undefined) continue;
+    let t=TR.trains.get(key);
+    if(!t) t={key, line, k, col:TRAIN_COL[line], last:-1, lastDep:0, next:-1, nextArr:0, nextDep:0, held:-1, heldAt:0, leftAt:0, at:false, tl:[], x:0, y:0, u:0, v:0, placed:false, trail:[], where:-1, to:-1};
+    t.stops=(tr.stops||[]).map(s=>({s:trainStop(s.id), arr:s.arr||s.dep, dep:s.dep||s.arr})).filter(s=>s.s>=0);
+    t.here=trainStop(tr.veh.stop); if(t.here<0 && t.stops.length) t.here=t.stops[0].s;
+    if(t.here<0) continue;
+    learnTrain(t, tr.veh.status===1, now);
+    if(!t.placed && !placeTrain(t, now)) continue;
+    TR.trains.set(key,t); keys.add(key);
+  }
+  for(const key of F.keys) if(!keys.has(key)) TR.trains.delete(key);
+  F.keys=keys; F.ts=feed.ts; F.ok=Date.now();
+}
+
+/* ---------------------------------------------------------------------
+   learnTrain — what a new report says about a train: the stop it is at, or
+   the one it has passed since last time (what it was heading to is gone
+   from the list and was due by now), which becomes the start of its run.
+   Then its timeline: that stop, and every predicted stop ahead, each with
+   when it arrives and leaves. The MTA mostly predicts arrival = departure,
+   so each stop is given at least TRAIN_DWELL_S. A dot already standing at a
+   stop is not pulled back out of it by a late report, nor one that has left
+   pulled back in. The lettered lines' feeds only ever name the last station
+   a train has reached, so its dot is usually still short of it when that
+   is heard: it then runs the rest of the way at up to TRAIN_CATCH_MS and
+   makes the stop
+   --------------------------------------------------------------------- */
+function learnTrain(t, stopped, now){
+  const D=TUNING.TRAIN_DWELL_S, find=s=>t.stops.find(q=>q.s===s), old=t.tl;
+  if(stopped){
+    if(t.last!==t.here){ t.last=t.here; t.lastDep=0; }
+    const h=find(t.here); if(h) t.lastDep=h.dep;
+  } else if(t.next>=0 && t.next!==t.here && !find(t.next) && !(t.nextArr>now && t.next!==t.held)){
+    t.last=t.next; t.lastDep=t.nextDep>0?Math.min(t.nextDep,now):now;
+    if(t.next!==t.held) t.lastDep=Math.max(t.lastDep, now+D);          // its dot hadn't got there yet: it still makes the stop
+  }
+  const nx=stopped ? t.stops.find(q=>q.s!==t.here) : find(t.here);
+  t.next=stopped ? (nx?nx.s:-1) : t.here; t.nextArr=nx?nx.arr:0; t.nextDep=nx?nx.dep:0;
+
+  const tl=t.tl=[], standing=stopped || (t.at && t.held===t.here), h=find(t.here);
+  if(standing) tl.push({s:t.here, arr:-Infinity, dep:h?h.dep:0});
+  else if(t.last>=0 && t.last!==t.here) tl.push({s:t.last, arr:-Infinity, dep:t.lastDep});
+  for(let i=Math.max(0,t.stops.indexOf(h)); i<t.stops.length; i++){
+    const q=t.stops[i]; if(q.arr<=0 || (tl.length && tl[tl.length-1].s===q.s)) continue;
+    const dep=Math.max(q.arr,q.dep); tl.push({s:q.s, arr:Math.min(q.arr,dep-D), dep});
+  }
+  if(!tl.length){ tl.push({s:t.here, arr:-Infinity, dep:Infinity}); return; }
+  if(tl[0].arr===-Infinity && tl.length>1 && (tl[0].dep<=0 || tl[0].dep>=tl[1].arr)){   // when it left isn't known: from the run's length
+    const a=TR.stops[tl[0].s], b=TR.stops[tl[1].s];
+    tl[0].dep=tl[1].arr-Math.hypot(a.x-b.x,a.y-b.y)/TUNING.TRAIN_SPEED;
+  }
+  const s0=tl[0].s;
+  if(tl[0].arr===-Infinity && t.placed && s0!==t.held){                               // it has got to a stop its dot hasn't
+    if(t.to===s0 && t.where>=0){
+      const i=old.findIndex(q=>q.s===s0), a=TR.stops[t.where], b=TR.stops[s0], P0=trainPath(t.line,t.where,s0);
+      const f=t.at||i<1 ? 0 : clamp((now-old[i-1].dep)/Math.max(1,old[i].arr-old[i-1].dep),0,0.98), long=P0?Math.abs(P0.sb-P0.sa):Math.hypot(a.x-b.x,a.y-b.y);
+      const arr=now+clamp(long*(1-f)/TUNING.TRAIN_CATCH_MS,1,TUNING.TRAIN_CATCH_S);
+      tl[0].arr=arr; tl[0].dep=Math.max(tl[0].dep,arr+D); tl.unshift({s:t.where, arr:-Infinity, dep:(now-f*arr)/(1-f)});
+    } else tl[0].dep=Math.max(tl[0].dep, now+D);
+  } else if(s0===t.held) tl[0].dep = t.at ? Math.max(tl[0].dep, t.heldAt+D) : t.leftAt;
+  for(let i=1;i<tl.length;i++){ tl[i].arr=Math.max(tl[i].arr, tl[i-1].dep+1); tl[i].dep=Math.max(tl[i].dep, tl[i].arr+D); }
+}
+
+/* ---------------------------------------------------------------------
+   trainPath — the piece of track from stop a to stop b: the one of the
+   line's own that passes closest to both (within TRAIN_SNAP_M, and not a
+   long way round), else any line's (a diversion), else null (a straight
+   run). Found once for each pair, then kept
+   --------------------------------------------------------------------- */
+function trainPath(line, a, b){
+  const key=line+a+'>'+b; let r=TR.paths.get(key); if(r!==undefined) return r;
+  const A0=TR.stops[a], B0=TR.stops[b], far=3*Math.hypot(A0.x-B0.x,A0.y-B0.y)+500;
+  const along=(tk,q)=>{ let bd=1e9, bs=0; const {p,at}=tk;
+    for(let i=0;i+1<p.length;i++){ const dx=p[i+1][0]-p[i][0], dy=p[i+1][1]-p[i][1], l2=dx*dx+dy*dy;
+      const u=l2?clamp(((q.x-p[i][0])*dx+(q.y-p[i][1])*dy)/l2,0,1):0, d=Math.hypot(q.x-p[i][0]-u*dx, q.y-p[i][1]-u*dy);
+      if(d<bd){ bd=d; bs=at[i]+u*(at[i+1]-at[i]); } } return [bs,bd]; };
+  const best=list=>{ let o=null, c=1e9; for(const tk of list){ const [sa,da]=along(tk,A0); if(da>TUNING.TRAIN_SNAP_M) continue;
+    const [sb,db]=along(tk,B0); if(db>TUNING.TRAIN_SNAP_M || Math.abs(sb-sa)>far || da+db+Math.abs(sb-sa)*0.01>=c) continue; c=da+db+Math.abs(sb-sa)*0.01; o={tk,sa,sb}; } return o; };
+  r=best(TR.ways[line]||[]) || best(Object.values(TR.ways).flat());
+  TR.paths.set(key,r); return r;
+}
+
+/* trackPoint — the point `s` metres along a piece of track */
+function trackPoint(tk, s){
+  const {p,at}=tk, n=at.length-1; if(s<=0) return p[0]; if(s>=at[n]) return p[n];
+  let lo=0, hi=n; while(hi-lo>1){ const m=(lo+hi)>>1; if(at[m]<=s) lo=m; else hi=m; }
+  const u=(s-at[lo])/Math.max(1e-6,at[hi]-at[lo]); return [p[lo][0]+(p[hi][0]-p[lo][0])*u, p[lo][1]+(p[hi][1]-p[lo][1])*u];
+}
+
+/* ---------------------------------------------------------------------
+   trainAt — where a train is at time `now`, from its timeline: [x, y,
+   standing, stop it is at or left, stop it is heading to]. One first seen
+   between stations, with nothing behind it known, is put short of its next
+   stop by the time left at average speed (at most TRAIN_LEAD_M)
+   --------------------------------------------------------------------- */
+function trainAt(t, now){
+  const tl=t.tl, S0=TR.stops, stand=i=>[S0[tl[i].s].x, S0[tl[i].s].y, true, tl[i].s, tl[i+1]?tl[i+1].s:-1];
+  if(tl[0].arr>now){
+    if(tl.length<2) return stand(0);
+    const lead=Math.min(TUNING.TRAIN_LEAD_M,(tl[0].arr-now)*TUNING.TRAIN_SPEED), P0=trainPath(t.line,tl[0].s,tl[1].s), a=S0[tl[0].s];
+    if(P0){ const q=trackPoint(P0.tk, P0.sa-(P0.sb>=P0.sa?1:-1)*lead); return [q[0],q[1],false,-1,tl[0].s]; }
+    const b=S0[tl[1].s], d=Math.hypot(a.x-b.x,a.y-b.y)||1; return [a.x+(a.x-b.x)/d*lead, a.y+(a.y-b.y)/d*lead, false, -1, tl[0].s];
+  }
+  for(let i=0;i<tl.length;i++){
+    if(i && now<tl[i].arr){
+      const f=clamp((now-tl[i-1].dep)/Math.max(1e-3,tl[i].arr-tl[i-1].dep),0,1), a=tl[i-1].s, b=tl[i].s, P0=trainPath(t.line,a,b);
+      if(P0){ const q=trackPoint(P0.tk, P0.sa+(P0.sb-P0.sa)*f); return [q[0],q[1],false,a,b]; }
+      return [S0[a].x+(S0[b].x-S0[a].x)*f, S0[a].y+(S0[b].y-S0[a].y)*f, false, a, b];
+    }
+    if(now<tl[i].dep) return stand(i);
+  }
+  return stand(tl.length-1);
+}
+
+/* ---------------------------------------------------------------------
+   placeTrain — moves a train's dot to where it is now. A new report that
+   puts it elsewhere is eased into (TRAIN_EASE_S) rather than jumped to.
+   Pulling into a station is noted as an arrival (rings on the map, and the
+   notes when Notes from is Arrivals). A new train gets the trail it would
+   have left
+   --------------------------------------------------------------------- */
+function placeTrain(t, now, dt){
+  const [x,y,at,a,b]=trainAt(t,now); if(!isFinite(x+y)) return false;
+  if(!t.placed){
+    t.x=x; t.y=y;
+    if(!at && a>=0){ const q=t.tl.find(p=>p.s===a); t.held=a; t.leftAt=q?q.dep:now; }        // first seen on its way: it has left that stop
+    if(!t.at) for(let s=TUNING.TRAIN_TRAIL_S;s>0;s-=TUNING.TRAIN_TRAIL_STEP){ const q=trainAt(t,now-s); t.trail.push([q[0],q[1]]); }
+  } else { const e=1-Math.exp(-(dt||0)/TUNING.TRAIN_EASE_S); t.x+=(x-t.x)*e; t.y+=(y-t.y)*e; }
+  if(t.at && !at) t.leftAt=now;
+  if(at && t.held!==a){ t.held=a; t.heldAt=now;
+    if(t.placed){ const f=trainUV(x,y); TR.arrived.push({t, u:f[0], v:f[1]}); TR.rings.push({u:f[0], v:f[1], col:t.col, k:t.k, at:performance.now()}); if(TR.arrived.length>120) TR.arrived.shift(); } }
+  t.at=at; t.where=a; t.to=b; t.placed=true;
+  const q=trainUV(t.x,t.y); t.u=q[0]; t.v=q[1];
+  return true;
+}
+
+/* ---------------------------------------------------------------------
+   fitTrains — the map's window: turned TRAIN_ROT degrees so Manhattan
+   stands upright, and fitted round every station, or Manhattan's (kept at
+   least TRAIN_MIN_ASPECT wide for its height, so neighbours show beside
+   it). Then paints the still part once: tracks and stations
+   --------------------------------------------------------------------- */
+function trainUV(x,y){ const F=TR.F; return [((x*F.c-y*F.s)-F.x)/F.w+0.5, 0.5-((x*F.s+y*F.c)-F.y)/F.h]; }
+function fitTrains(){
+  const r=TUNING.TRAIN_ROT*Math.PI/180, c=Math.cos(r), s=Math.sin(r), T=TUNING; TR.frame=state.trains.frame;
+  let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+  for(const q of TR.stops){ if(TR.frame==='manhattan' && q.b!=='M') continue; const x=q.x*c-q.y*s, y=q.x*s+q.y*c; x0=Math.min(x0,x); x1=Math.max(x1,x); y0=Math.min(y0,y); y1=Math.max(y1,y); }
+  let w=(x1-x0)*(1+2*T.TRAIN_MARGIN), h=(y1-y0)*(1+2*T.TRAIN_MARGIN); w=Math.max(w,h*T.TRAIN_MIN_ASPECT);
+  TR.F={c,s,x:(x0+x1)/2,y:(y0+y1)/2,w,h};
+  const W=Math.round(w>h?T.TRAIN_PX:T.TRAIN_PX*w/h), Hh=Math.round(w>h?T.TRAIN_PX*h/w:T.TRAIN_PX);
+  for(const cv of [TR.cv,TR.base]){ cv.width=W; cv.height=Hh; }
+  const g=TR.base.getContext('2d'), z=T.TRAIN_PX/1600; g.fillStyle='#04060a'; g.fillRect(0,0,W,Hh);
+  g.lineJoin='round'; g.lineCap='round'; g.globalCompositeOperation='lighter'; g.lineWidth=2.2*z;
+  for(const l in TR.tracks){ g.strokeStyle=TRAIN_COL[l]; g.globalAlpha=T.TRAIN_TRACKS;
+    for(const tk of TR.tracks[l]){ g.beginPath(); tk.p.forEach((p,i)=>{ const q=trainUV(p[0],p[1]); i?g.lineTo(q[0]*W,q[1]*Hh):g.moveTo(q[0]*W,q[1]*Hh); }); g.stroke(); } }
+  g.globalCompositeOperation='source-over'; g.globalAlpha=T.TRAIN_STATIONS; g.fillStyle='#dfe6ea'; const d=3.2*z;
+  for(const q of TR.stops){ const e=trainUV(q.x,q.y); g.fillRect(e[0]*W-d/2,e[1]*Hh-d/2,d,d); }
+  g.globalAlpha=1;
+  for(const t of TR.trains.values()){ const e=trainUV(t.x,t.y); t.u=e[0]; t.v=e[1]; }
+  if(SRC.kind==='trains'){ SRC.w=W; SRC.h=Hh; clearSlots(); }
+}
+
+/* trainSprite — a glowing dot in a colour, drawn once and stamped for every train of it */
+function trainSprite(col){
+  if(TR.sprites[col]) return TR.sprites[col];
+  const c=document.createElement('canvas'), n=96; c.width=c.height=n; const g=c.getContext('2d'), gr=g.createRadialGradient(n/2,n/2,0,n/2,n/2,n/2);
+  gr.addColorStop(0,'#fff'); gr.addColorStop(0.10,'#fff'); gr.addColorStop(0.17,col); gr.addColorStop(0.27,col); gr.addColorStop(0.36,col+'66'); gr.addColorStop(0.62,col+'1c'); gr.addColorStop(1,col+'00');
+  g.fillStyle=gr; g.fillRect(0,0,n,n); return TR.sprites[col]=c;
+}
+
+/* ---------------------------------------------------------------------
+   trainsFrame — once a screen frame while trains are on: asks for new
+   feeds when due (not while the page is hidden, when frames stop), and
+   TRAIN_FPS times a second moves every train and redraws the map: tracks,
+   trails, arrival rings, trains. A muted voice's trains are dimmed
+   --------------------------------------------------------------------- */
+function trainsFrame(now){
+  if(now>=TR.nextPoll) pollTrains();
+  if(TR.frame!==state.trains.frame) fitTrains();
+  if(now-TR.lastDraw < 1000/TUNING.TRAIN_FPS) return;
+  const dt=Math.min(5,(now-TR.lastDraw)/1000), T=TUNING, t0=trainNow(), g=TR.g, W=TR.cv.width, Hh=TR.cv.height, z=T.TRAIN_PX/1600; TR.lastDraw=now;
+  const mark=now-TR.lastTrail>=T.TRAIN_TRAIL_STEP*1000; if(mark) TR.lastTrail=now;
+  TR.count=[0,0,0,0,0]; TR.total=0; TR.standing=0;
+  TR.feeds.forEach(F=>{ if(F.ok && Date.now()-F.ok>T.TRAIN_LOST_MS){ F.keys.forEach(k=>TR.trains.delete(k)); F.keys=new Set(); } });   // no word for minutes
+  for(const t of TR.trains.values()){
+    placeTrain(t,t0,dt); t.in=t.u>=0&&t.u<1&&t.v>=0&&t.v<=1;
+    if(mark){ t.trail.push([t.x,t.y]); if(t.trail.length>T.TRAIN_TRAIL_S/T.TRAIN_TRAIL_STEP) t.trail.shift(); }
+    if(t.in){ TR.count[t.k]++; TR.total++; if(t.at) TR.standing++; }
+  }
+  g.globalCompositeOperation='source-over'; g.globalAlpha=1; g.drawImage(TR.base,0,0);
+  g.globalCompositeOperation='lighter'; g.lineCap='round'; g.lineJoin='round';
+  const lit=state.voices.map((v,k)=>v.on&&heard(k)?1:0.22);
+  for(const t of TR.trains.values()){
+    if(!t.in || t.trail.length<2) continue; g.strokeStyle=t.col; g.lineWidth=3.4*z;
+    for(const part of [1,0.6,0.3]){ const n=t.trail.length, i0=Math.floor(n*(1-part)); g.globalAlpha=T.TRAIN_TRAIL*lit[t.k]; g.beginPath();
+      for(let i=i0;i<n;i++){ const q=trainUV(t.trail[i][0],t.trail[i][1]); i===i0?g.moveTo(q[0]*W,q[1]*Hh):g.lineTo(q[0]*W,q[1]*Hh); }
+      g.lineTo(t.u*W,t.v*Hh); g.stroke(); }
+  }
+  TR.rings=TR.rings.filter(r=>now-r.at<T.TRAIN_RING_MS);
+  for(const r of TR.rings){ const p=(now-r.at)/T.TRAIN_RING_MS; g.globalAlpha=(1-p)*0.8*lit[r.k]; g.strokeStyle=r.col; g.lineWidth=2*z; g.beginPath(); g.arc(r.u*W,r.v*Hh,(8+26*p)*z,0,7); g.stroke(); }
+  for(const t of TR.trains.values()){ if(!t.in) continue; const d=T.TRAIN_DOT*(t.at?T.TRAIN_STAND:1)*z*7; g.globalAlpha=lit[t.k]; g.drawImage(trainSprite(t.col),t.u*W-d/2,t.v*Hh-d/2,d,d); }
+  g.globalCompositeOperation='source-over'; g.globalAlpha=1;
+}
+
+/* ---------------------------------------------------------------------
+   analyseTrains — the analysis for the train map. Which colour a dot is
+   needn't be guessed from pixels: each voice's colour is its lines', and
+   what it covers is the area its dots are drawn at (a standing train more),
+   smoothed over TRAIN_KEY_S so the Affect key doesn't flicker. Feel: the
+   more trains, the brighter the map, so rush hour is faster than 3 a.m.
+   --------------------------------------------------------------------- */
+function analyseTrains(){
+  analyseResize(SRC.w, SRC.h);
+  if(A.fresh || A.repin){
+    A.fresh=A.repin=false; A.lab.fill(NONE); A.edge.fill(0); A.ovCtx.clearRect(0,0,A.ov.width,A.ov.height);
+    TRAIN_FAMILY.forEach((f,k)=>{ const c=hexRgb(f.col), hv=rgb2hsv(c[0],c[1],c[2]); A.centers.set(c,k*3); A.disp[k]=displayColor(c[0],c[1],c[2]); A.hue[k]=hv[0]; A.sat[k]=hv[1]; A.val[k]=hv[2]; A.edgeK[k]=0.2; });
+    updateSwatches();
+  }
+  const ar=new Array(K).fill(0), sx=new Array(K).fill(0), n=new Array(K).fill(0); let sum=0, r=0, b=0;
+  for(const t of TR.trains.values()){ if(!t.in) continue; const w=t.at?TUNING.TRAIN_STAND**2:1; ar[t.k]+=w; sum+=w; sx[t.k]+=t.u; n[t.k]++; r+=w*A.centers[t.k*3]; b+=w*A.centers[t.k*3+2]; }
+  const e=A.ready&&TR.areaOn ? 1-Math.exp(-1/(TUNING.ANALYSIS_FPS*TUNING.TRAIN_KEY_S)) : 1; TR.areaOn=sum>0;
+  for(let k=0;k<K;k++){ const v=sum?ar[k]/sum:0; A.area[k]= n[k] ? A.area[k]+(v-A.area[k])*e : 0; A.meanX[k]=n[k]?sx[k]/n[k]:0.5; }
+  A.feel.warm=sum?(r-b)/sum*0.5:0; A.feel.bright=clamp(TR.total/TUNING.TRAIN_FULL,0,1); A.feel.colorful=sum?0.45:0;
+  A.motion=TR.total?0.1*(1-TR.standing/TR.total):0; A.edgeMean=0.15;
+  A.frame++; A.ready=true;
+  if(SETUP.want){ SETUP.want=false; applyPlan(trainPlan()); }
+}
+
+/* ---------------------------------------------------------------------
+   trainPlan — the setup for trains: a job for each family of lines, low to
+   high, and a sweep slow enough to hear single trains
+   --------------------------------------------------------------------- */
+function trainPlan(){
+  const V=[voiceDef('bass',45,60,'1/2',0.85,1), voiceDef('pad',52,69,'1/2',0.5,2), voiceDef('pluck',57,76,'1/8',0.7,1), voiceDef('sine',62,81,'1/4',0.65,1), voiceDef('bell',70,88,'1/8',0.5,1)];
+  ['bass','pad','second','lead','bells'].forEach((j,k)=>V[k].job=j);
+  return {bpm:96, sweep:4, voices:V, short:'live trains, 5 voices',
+    words:'Live trains: '+TRAIN_FAMILY.map((f,k)=>`${k+1} ${V[k].job} (${f.name})`).join(' · ')+'. Up the map is higher; a train standing at a station plays louder and longer.'};
+}
+
+/* ---------------------------------------------------------------------
+   trainRun / trainColumn / takeArrivals — trains as the runs a voice reads.
+   trainColumn: those the scan line is crossing now. takeArrivals: those
+   that pulled into a station since the last step, for Notes from Arrivals.
+   A standing train is a larger shape, so it leads and is louder
+   --------------------------------------------------------------------- */
+function trainRun(t, stand, u=t.u, v=t.v){
+  const y=clamp(Math.round(v*A.h),0,A.h-1), h=stand?2:1;
+  return {y0:Math.max(0,y-h), y1:Math.min(A.h-1,y+h), len:stand?0.5:0.12, cy:v, edge:stand?0.22:0.12, con:stand?0.9:0.5, x:u, stand};
+}
+function trainColumn(x0, x1){
+  const out=[...Array(K)].map(()=>[]), a=x0/A.w, b=x1/A.w;
+  for(const t of TR.trains.values()) if(t.in && t.u>=a && t.u<b) out[t.k].push(trainRun(t,t.at));
+  for(const r of out) r.sort((p,q)=>q.len-p.len || p.x-q.x);
+  return out;
+}
+function takeArrivals(){
+  const out=[...Array(K)].map(()=>[]);
+  for(const e of TR.arrived) if(e.t.in) out[e.t.k].push(trainRun(e.t,true,e.u,e.v));
+  TR.arrived.length=0; return out;
+}
+const trainArrivals = () => SRC.kind==='trains' && state.trains.notes==='arrive';
+
+/* ---------------------------------------------------------------------
+   trainVoice — note mode for trains: every train is its own note, never
+   taken for the one beside it carrying on. Trains met between a voice's
+   steps wait for the next one; there it plays as many as it has polyphony
+   for, standing trains first. With Hold on, a standing train rings
+   TRAIN_RINGS times longer (a new one takes over from the oldest)
+   --------------------------------------------------------------------- */
+function trainVoice(i, runs, step, ts, pos, N, sd){
+  const v=state.voices[i], rate=RATES[v.rate]||2, slots=C.slots[i], pend=C.pend[i];
+  pend.push(...runs); if(step%rate!==0 || !pend.length) return;
+  const want=pend.splice(0).sort((a,b)=>b.len-a.len); let played=0;
+  for(const r of want){
+    if(played>=v.poly) break;
+    const midi=pitchFor(v,r.cy); if(slots.some(s=>s.at===step && s.midi===midi)) continue;
+    let slot=slots.find(s=>s.until<=step);
+    if(!slot && slots.length<v.poly){ slot={until:0,midi:0}; slots.push(slot); }
+    if(!slot){ slot=slots.reduce((a,b)=>a.at<=b.at?a:b); if(slot.at===step) break; cutNote(slot.live,ts); if(slot.log) slot.log.end=Math.min(slot.log.end,ts); slot.until=step; }
+    const steps=rate*(v.hold&&r.stand?TUNING.TRAIN_RINGS:1);
+    if(strike(i,slot,r,midi,steps,Math.max(0.08,steps*sd*TUNING.LEGATO*feelLen()*(v.len??1)),step,ts,pos,N)) played++;
+  }
+}
+
+/* ---------------------------------------------------------------------
+   setSourceTrains — turns the live map on (the settings for it come from
+   pictureOpened, like any new picture's)
+   --------------------------------------------------------------------- */
+function setSourceTrains(){
+  cleanupFile(); ghost=null; loadTrainMap();
+  SRC.kind='trains'; SRC.scene='trains'; SRC.el=TR.cv; TR.arrived.length=0; TR.nextPoll=Math.min(TR.nextPoll, TR.okAt?performance.now()+Math.max(0,TUNING.TRAIN_POLL_MS-(Date.now()-TR.okAt)):0);
+  fitTrains(); TR.lastDraw=0; $('srcSel').value='trains';
+  $('srcNote').textContent='Every subway train running now. Tap one to follow it. Positions are worked out from the MTA’s arrival predictions; not an MTA product.';
+  newPick();
+}
+
+/* ---------------------------------------------------------------------
+   trainInfo — the followed train in words: {title, now, next: the stops
+   ahead with minutes to go}, or null when it has finished its run
+   --------------------------------------------------------------------- */
+function trainInfo(){
+  const t=TR.sel&&TR.trains.get(TR.sel); if(!t) return null;
+  const nm=s=>TR.stops[s].name, now=trainNow(), min=a=>{ const m=Math.round((a-now)/60); return m<1?'now':m+' min'; };
+  const line={GS:'42 St shuttle',FS:'Franklin Av shuttle',H:'Rockaway shuttle'}[t.line]||t.line+' train', end=t.tl[t.tl.length-1].s;
+  const next=t.tl.filter(q=>q.arr>now).slice(0,4);
+  return {t, title:`${line} to ${nm(end)}`, now: t.at ? `at ${nm(t.where)}` : next.length ? `${nm(next[0].s)}, ${min(next[0].arr)}` : '', next:next.map(q=>`${nm(q.s)} ${min(q.arr)}`)};
+}
+
+/* ---------------------------------------------------------------------
+   trainStatus — one line on how things are: connecting, live with its
+   train count and age, or why there is nothing
+   --------------------------------------------------------------------- */
+function trainStatus(){
+  if(TR.blocked) return 'Live trains can’t load in this copy. Open antfugue.com/oramic';
+  if(!TR.okAt) return TR.failed ? 'No answer from the MTA. Trying again…' : 'Connecting to the MTA…';
+  const age=Math.round((Date.now()-TR.okAt)/1000);
+  return `${new Date().toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})} · ${TR.total} trains`+(age>TUNING.TRAIN_POLL_MS/1000+25 ? ` · last heard ${age<120?age+' s':Math.round(age/60)+' min'} ago` : '');
+}
+
+/* updateTrainPanel — the Source panel's train lines, with the other readouts */
+function updateTrainPanel(){
+  const on=SRC.kind==='trains', box=$('trainBox'); if(box.hidden===on) box.hidden=!on; if(!on) return;
+  const put=(id,s)=>{ const el=$(id); if(el.textContent!==s) el.textContent=s; };
+  put('trainStat', trainStatus()+(TR.okAt&&!TR.blocked?` · ${TR.standing} at stations`:''));
+  const f=trainInfo(); put('trainSel', f ? `${f.title}. ${f.t.at?'Now '+f.now+'. ':''}${f.next.length?'Next: '+f.next.join(', ')+'.':''}` : TR.trains.size?'Tap a train on the map to follow it.':'');
+}
+
+/* ---------------------------------------------------------------------
+   drawTrainMarks — over the map: the clock and train count in its corner
+   (left out in picture only, unless something is wrong), and the followed
+   train's ring and label, kept inside the picture
+   --------------------------------------------------------------------- */
+function drawTrainMarks(g, R, plain){
+  const wrong=TR.blocked||!TR.okAt;
+  g.textBaseline='alphabetic'; g.font=`500 ${13*dpr}px "IBM Plex Mono",ui-monospace,Menlo,monospace`;
+  if(wrong){ // may be longer than a phone is wide: broken at its sentence
+    g.textAlign='center'; const s=trainStatus().split(/\. /), pw=Math.max(...s.map(l=>g.measureText(l).width))+28*dpr, ph=(20*s.length+16)*dpr;
+    g.fillStyle='rgba(5,7,10,.86)'; g.fillRect(viewW/2-pw/2,viewH/2-ph/2-5*dpr,pw,ph); g.fillStyle='#e4e7e3'; s.forEach((l,i)=>g.fillText(l,viewW/2,viewH/2+(i*20-10*(s.length-1))*dpr)); g.textAlign='left';
+  } else if(!plain && viewIdx!==1){ g.fillStyle='rgba(228,231,227,.8)'; g.fillText(trainStatus(),10*dpr,viewH-12*dpr); }
+  const f=trainInfo(); if(!f||!f.t.in) return;
+  const X=R.x+f.t.u*R.w, Y=R.y+f.t.v*R.h, r=13*dpr;
+  g.strokeStyle='#fff'; g.lineWidth=1.5*dpr; g.beginPath(); g.arc(X,Y,r,0,7); g.stroke();
+  g.font=`600 ${14*dpr}px "IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif`; const w1=g.measureText(f.title).width;
+  g.font=`400 ${13*dpr}px "IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif`; const w=Math.max(w1,g.measureText(f.now).width)+18*dpr, h=42*dpr;
+  let bx=X+r+6*dpr; if(bx+w>viewW-6*dpr) bx=X-r-6*dpr-w; bx=clamp(bx,6*dpr,Math.max(6*dpr,viewW-w-6*dpr)); const by=clamp(Y-h/2,6*dpr,viewH-h-28*dpr);
+  g.fillStyle='rgba(5,7,10,.88)'; g.fillRect(bx,by,w,h); g.fillStyle=f.t.col; g.fillRect(bx,by,3*dpr,h);
+  g.fillStyle='#e4e7e3'; g.font=`600 ${14*dpr}px "IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif`; g.fillText(f.title,bx+11*dpr,by+17*dpr);
+  g.fillStyle='#aab4b8'; g.font=`400 ${13*dpr}px "IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif`; g.fillText(f.now,bx+11*dpr,by+34*dpr);
+}
+
+/* ---------------------------------------------------------------------
+   tapTrain — a tap or click on the map: follows the nearest train within
+   TRAIN_TAP_PX of it; the same one again, or empty map, lets go
+   --------------------------------------------------------------------- */
+function tapTrain(e){
+  if(SRC.kind!=='trains') return;
+  const b=view.getBoundingClientRect(), R=fitRect(), x=(e.clientX-b.left)*dpr, y=(e.clientY-b.top)*dpr; let best=null, bd=TUNING.TRAIN_TAP_PX*dpr;
+  for(const t of TR.trains.values()){ if(!t.in) continue; const d=Math.hypot(R.x+t.u*R.w-x, R.y+t.v*R.h-y); if(d<bd){ bd=d; best=t.key; } }
+  TR.sel = best===TR.sel ? null : best; updateTrainPanel();
 }
 
 /* =====================================================================
@@ -2072,7 +2631,7 @@ function setSourcePaper(){
 /* ---------------------------------------------------------------------
    penShown — the pen is there on paper, or with "draw on picture" on
    --------------------------------------------------------------------- */
-const penShown = () => SRC.kind==='paper' || state.pen.onPicture;
+const penShown = () => SRC.kind==='paper' || (state.pen.onPicture && SRC.kind!=='trains');
 
 /* ---------------------------------------------------------------------
    penColor — the pen's colour: on paper the voice's pen colour, else the
@@ -2198,7 +2757,7 @@ function updatePens(){
   const n=$('penCount'); if(n) n.textContent=`${state.paper.strokes.length} stroke${state.paper.strokes.length===1?'':'s'}`;
   document.body.classList.toggle('penmode', penShown());
   const gr=$('groundRow'); if(gr) gr.style.display = SRC.kind==='paper' ? '' : 'none';
-  const op=$('onPicRow'); if(op) op.style.display = SRC.kind==='paper' ? 'none' : '';
+  const op=$('onPicRow'); if(op) op.style.display = SRC.kind==='paper' || SRC.kind==='trains' ? 'none' : '';
 }
 
 /* =====================================================================
@@ -2242,6 +2801,7 @@ function frame(now){
   const dt=(now-lastFrameT)/1000; lastFrameT=now;
   fpsAcc+=dt; fpsN++; if(now-fpsT>500){ fpsShow=fpsN/Math.max(1e-3,fpsAcc); fpsAcc=0; fpsN=0; fpsT=now; }
   if(SRC.kind==='demo') drawDemo(now/1000);
+  if(SRC.kind==='trains') trainsFrame(now);
   PIC = currentPicture();
   if(PIC && now-lastAn >= 1000/(isTouch ? TUNING.ANALYSIS_FPS_TOUCH : TUNING.ANALYSIS_FPS)){ lastAn=now; analyse(PIC, SRC.w, SRC.h); }
   draw();
@@ -2319,13 +2879,14 @@ function draw(){
   if(!SRC.el) return;
   const R=fitRect();
   const pictureOnly = viewIdx===2;
-  g.globalAlpha = (!pictureOnly && state.view.overlays) ? 0.78 : 1;
+  g.globalAlpha = (!pictureOnly && state.view.overlays && SRC.kind!=='trains') ? 0.78 : 1;
   try{ g.drawImage(PIC||SRC.el, R.x, R.y, R.w, R.h); }catch(e){}
   g.globalAlpha=1;
   drawPenMarks(g, R);
+  if(SRC.kind==='trains') drawTrainMarks(g, R, pictureOnly);
   if(state.view.staff) drawStaff(g, R);
   if(pictureOnly || !state.view.overlays || !A.ready) return;
-  g.imageSmoothingEnabled=true; g.imageSmoothingQuality='high'; g.globalAlpha=0.9; g.drawImage(A.ov, R.x, R.y, R.w, R.h); g.globalAlpha=1;
+  g.imageSmoothingEnabled=true; g.imageSmoothingQuality='high'; g.globalAlpha=0.9; if(SRC.kind!=='trains') g.drawImage(A.ov, R.x, R.y, R.w, R.h); g.globalAlpha=1;
 
   const at=S.ctx?S.ctx.currentTime:0;
   // scan line
@@ -2377,7 +2938,7 @@ function drawPenMarks(g, R){
 const STYLE_NAMES={none:'free', canon:'canon', glass:'Glass'};
 const DIV_NAMES={6:'1/8', 4:'1/8 triplets', 3:'1/16'};
 function updateReadouts(){
-  updatePalette();
+  updatePalette(); updateTrainPanel();
   { const el=$('pSaveSrc'), n=sourceName(), t=n?`Save as “${n}”`:'Save as source name'; if(el && el.textContent!==t) el.textContent=t; }
   const beat=Math.floor((C.step%16)/4)+1, bar=C.bar+1;
   const keyStr = H.notes.length ? `${NOTE_NAMES[H.root]} ${H.scale}` : '—';
@@ -2394,7 +2955,7 @@ function updateReadouts(){
   for(let i=0;i<K;i++){
     const r=C.roles[i], lead=C.leader===i && state.style.kind!=='none';
     const vj=state.voices[i];
-    const label = !vj.on ? (vj.joins>=0 ? `one colour with voice ${vj.joins+1}` : 'off') : A.area[i]<minArea() ? 'colour missing' : lead ? 'leads' : r==='arp' ? 'arpeggio' : r==='rest' ? 'resting' : r[0]==='f' ? `follows ${+r.slice(1)+1}` : vj.job ? `${vj.job} ${Math.round(A.area[i]*100)}%` : `${Math.round(A.area[i]*100)}% of frame`;
+    const label = !vj.on ? (vj.joins>=0 ? `one colour with voice ${vj.joins+1}` : 'off') : A.area[i]<minArea() ? (SRC.kind==='trains'?'no trains':'colour missing') : lead ? 'leads' : r==='arp' ? 'arpeggio' : r==='rest' ? 'resting' : r[0]==='f' ? `follows ${+r.slice(1)+1}` : SRC.kind==='trains' ? `${TR.count[i]} trains` : vj.job ? `${vj.job} ${Math.round(A.area[i]*100)}%` : `${Math.round(A.area[i]*100)}% of frame`;
     const el=$('role'+i); if(el.textContent!==label) el.textContent=label;
   }
   if(viewIdx===1){
@@ -2461,7 +3022,7 @@ function updatePalette(){
     sb.setAttribute('aria-pressed', vo.solo?'true':'false');
     b.title=`Voice ${k+1} (${hex}) is ${on?'on':'off'}: tap to turn it ${on?'off':'on'} (or key ${k+1})`;
     b.children[0].style.background=A.disp[k]?swatchColor(k):hex; b.children[0].style.borderColor=A.disp[k]?swatchColor(k,true):hex;
-    b.children[2].textContent=hex; b.children[3].textContent=(pct<1&&A.area[k]>0?'<1':pct)+'%'; b.children[4].textContent=!on?'off':vo.solo&&anySolo()?'solo':muted?'muted':'on'; if(!on && vo.joins>=0) b.children[4].textContent='with '+(vo.joins+1);
+    b.children[2].textContent=SRC.kind==='trains'?TRAIN_FAMILY[k].name:hex; b.children[3].textContent=(pct<1&&A.area[k]>0?'<1':pct)+'%'; b.children[4].textContent=!on?'off':vo.solo&&anySolo()?'solo':muted?'muted':'on'; if(!on && vo.joins>=0) b.children[4].textContent='with '+(vo.joins+1);
   }
 }
 
@@ -2631,7 +3192,7 @@ const lsSet=(k,v)=>{ try{ localStorage.setItem(k, JSON.stringify(v)); return tru
    so the same paper comes back after a reload or a preset load
    --------------------------------------------------------------------- */
 const settingsOf = () => JSON.parse(JSON.stringify({clock:state.clock, harmony:state.harmony, style:state.style, feel:state.feel, mix:state.mix, view:state.view,
-  octave:state.octave, staff:state.staff, pen:state.pen, paper:{strokes:state.paper.strokes, ...paperBasis()}, voices:state.voices}));
+  octave:state.octave, staff:state.staff, pen:state.pen, paper:{strokes:state.paper.strokes, ...paperBasis()}, trains:state.trains, voices:state.voices}));
 
 /* ---------------------------------------------------------------------
    paperBasis / restorePaperBasis — what the paper's ground came from.
@@ -2663,7 +3224,7 @@ function restorePaperBasis(pp){
 }
 function applySettings(o){
   const d=defaultState(); o=o||{};
-  for(const key of ['clock','harmony','style','feel','mix','view','staff','pen']) d[key]={...d[key], ...(o[key]||{})};
+  for(const key of ['clock','harmony','style','feel','mix','view','staff','pen','trains']) d[key]={...d[key], ...(o[key]||{})};
   d.voices=d.voices.map((v,i)=>({...v, ...((o.voices||[])[i]||{}), solo:false}));
   d.auto=state.auto;                                          // yours, not the preset's
   d.octave=clamp(Math.round(+o.octave||0), -TUNING.OCTAVE_MAX, TUNING.OCTAVE_MAX);
@@ -2706,7 +3267,7 @@ function sessionSettings(s){
 }
 function saveSession(quiet){
   const folds=[...document.querySelectorAll('.ph')].map(b=>b.getAttribute('aria-expanded'));
-  const ok=lsSet(LS_SES, {v:SESSION_V, auto:state.auto, settings:settingsOf(), scene:SRC.kind==='demo'||SRC.kind==='paper'?SRC.scene:null, folds, saved:Date.now()});
+  const ok=lsSet(LS_SES, {v:SESSION_V, auto:state.auto, settings:settingsOf(), scene:SRC.kind==='demo'||SRC.kind==='paper'||SRC.kind==='trains'?SRC.scene:null, folds, saved:Date.now()});
   if(!quiet) toast(ok?'State saved':'This browser is not allowing storage');
 }
 function loadSession(quiet){
@@ -2714,6 +3275,7 @@ function loadSession(quiet){
   applySettings(sessionSettings(s));
   if(s.folds) document.querySelectorAll('.ph').forEach((b,i)=>{ if(s.folds[i]) b.setAttribute('aria-expanded', s.folds[i]); });
   if(s.scene==='paper' && SRC.kind!=='paper') setSourcePaper();
+  else if(s.scene==='trains'){ if(SRC.kind!=='trains') setSourceTrains(); }
   else if(s.scene && s.scene!=='paper' && SRC.kind==='demo' && s.scene!==SRC.scene) setSourceDemo(s.scene);
   if(!quiet) toast('Last state loaded');
   return true;
@@ -2773,11 +3335,11 @@ function bindEvents(){
   document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && S.ctx && S.ctx.state!=='running') needUnlock=true; });
   $('playBtn').onclick=togglePlay;
   $('viewBtn').onclick=cycleView;
-  $('repick').onclick=()=>{ if(SETUP.sig && settingsSig()===SETUP.sig) setupNow(); else A.fresh=true; toast('Colours re-picked'); };
+  $('repick').onclick=()=>{ if(SRC.kind==='trains'){ toast('Trains keep their lines’ colours'); return; } if(SETUP.sig && settingsSig()===SETUP.sig) setupNow(); else A.fresh=true; toast('Colours re-picked'); };
   $('setupBtn').onclick=setupNow;
   $('allHold').onclick=()=>{ const on=!state.voices.every(v=>v.hold); state.voices.forEach(v=>v.hold=on); if(!on && C.playing) releaseLive(); clearSlots(); syncUI(); toast(on?'A shape’s width is its note’s length':'Shapes pulse at each voice’s rate'); };
   $('fileBtn').addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); $('fileIn').click(); } });
-  $('srcSel').onchange=e=>{ const v=e.target.value; if(v==='file'){ pickingFile=true; $('fileOpt').textContent='Your image or video…'; try{ $('fileIn').click(); }catch(err){ pickingFile=false; showCurrentSource(); } } else if(v==='paper'){ setSourcePaper(); pictureOpened(); } else { setSourceDemo(v.split(':')[1]); pictureOpened(); } };
+  $('srcSel').onchange=e=>{ const v=e.target.value; if(v==='file'){ pickingFile=true; $('fileOpt').textContent='Your image or video…'; try{ $('fileIn').click(); }catch(err){ pickingFile=false; showCurrentSource(); } } else if(v==='paper'){ setSourcePaper(); pictureOpened(); } else if(v==='trains'){ setSourceTrains(); pictureOpened(); } else { setSourceDemo(v.split(':')[1]); pictureOpened(); } };
   $('octDn').onclick=()=>setOctave(state.octave-1);
   $('octUp').onclick=()=>setOctave(state.octave+1);
   $('toolPen').onclick=()=>{ state.pen.tool='pen'; syncUI(); };
@@ -2785,6 +3347,7 @@ function bindEvents(){
   $('penPb').addEventListener('click', e=>{ const b=e.target.closest('[data-pen]'); if(!b) return; state.pen.voice=+b.dataset.pen; state.pen.tool='pen'; syncUI(); });
   $('penUndo').onclick=undoStroke;
   $('penClear').onclick=()=>{ if(!state.paper.strokes.length) return; pushUndo(); state.paper.strokes=[]; updatePens(); toast('Strokes cleared (Undo brings them back)'); };
+  view.addEventListener('click', tapTrain);
   view.addEventListener('pointerdown', penDown);
   view.addEventListener('pointermove', penMove);
   view.addEventListener('pointerup', penUp);
@@ -2853,13 +3416,13 @@ function bindEvents(){
 function boot(){
   buildGUI(); bindEvents(); refreshPresetList('b:Picture plays');
   const s=lsGet(LS_SES);
-  setSourceDemo((s&&s.scene&&s.scene!=='paper'&&s.scene)||'fields');
+  setSourceDemo((s&&s.scene&&s.scene!=='paper'&&s.scene!=='trains'&&s.scene)||'fields');
   // paper first, then the settings, so the saved ground basis wins over the demo's
-  if(s){ if(s.scene==='paper') setSourcePaper(); applySettings(sessionSettings(s)); if(s.folds) document.querySelectorAll('.ph').forEach((b,i)=>{ if(s.folds[i]) b.setAttribute('aria-expanded', s.folds[i]); }); }
+  if(s){ if(s.scene==='paper') setSourcePaper(); if(s.scene==='trains') setSourceTrains(); applySettings(sessionSettings(s)); if(s.folds) document.querySelectorAll('.ph').forEach((b,i)=>{ if(s.folds[i]) b.setAttribute('aria-expanded', s.folds[i]); }); }
   if(!s || !(s.v>=SESSION_V)) pictureOpened();             // a first visit: the demo sets itself up
   setKey(state.harmony.root, state.harmony.scale, '');
   syncUI(); resizeView(); requestAnimationFrame(frame);
-  window.__oramic={SETUP, measurePicture, planMusic, setupNow, state:()=>state, C, A, S, H, P, NL, setSourcePaper, setOctave};
+  window.__oramic={SETUP, measurePicture, planMusic, setupNow, state:()=>state, C, A, S, H, P, NL, setSourcePaper, setOctave, TR, SRC, takeFeed, decodeFeed, trainAt, trainPath, trainNow, trainInfo, fitTrains};
 }
 boot();
 }
