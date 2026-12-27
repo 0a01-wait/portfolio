@@ -183,7 +183,7 @@ body.v2 #viewBtn{opacity:.45}body.v2 #viewBtn:focus-visible{opacity:1}
   #acts,#tabs,#pages,#meters{position:static;background:none;width:auto;height:auto;padding:0;border-radius:0}
   #grip{display:block;flex:none;background:none;border:0;height:26px;margin:0 -14px;padding:0;cursor:grab;touch-action:none}
   #grip i{display:block;width:42px;height:5px;border-radius:3px;margin:0 auto;background:rgba(236,238,240,.32)}
-  #acts{flex:none;justify-content:space-between}
+  #acts{flex:none;touch-action:none;justify-content:space-between}
   #acts .mark{display:none}
   #acts .btn{min-height:50px;padding:0 24px;border-radius:25px;font-size:16px}
   #acts .btn.play{min-width:122px;gap:10px}
@@ -3236,16 +3236,54 @@ function showPicked(){ METER.el.forEach((m,k)=>m.b.classList.toggle('sel', UI.ta
 
 /* ---------------------------------------------------------------------
    bindGrip — the sheet's handle on phones: tap to open or close, or drag
-   it up or down
+   it. The drag may start on the handle or anywhere in the row of buttons
+   under it; the sheet follows the finger, and on letting go it opens or
+   closes by which way it was dragged (at least SHEET_SWIPE px), else goes
+   back. Fingers are read from touch events with their default stopped:
+   iPhone Safari may take a vertical drag for a scroll and cancel its
+   pointer events, whatever touch-action says. The mouse uses pointer events
    --------------------------------------------------------------------- */
 let lastTab='picture';
 function bindGrip(){
-  const g=$('grip'); let y0=null, moved=false;
-  const flip=open=>{ if(UI.tab) lastTab=UI.tab; if(open!==!!UI.tab) openTab(open?lastTab:''); };
-  g.addEventListener('pointerdown', e=>{ y0=e.clientY; moved=false; try{ g.setPointerCapture(e.pointerId); }catch(err){} });
-  g.addEventListener('pointermove', e=>{ if(y0==null || moved) return; const d=e.clientY-y0; if(Math.abs(d)>TUNING.SHEET_SWIPE){ moved=true; flip(d<0); } });
-  g.addEventListener('pointerup', ()=>{ y0=null; });
-  g.addEventListener('click', ()=>{ if(!moved) flip(!UI.tab); moved=false; });
+  const g=$('grip'), dock=$('dock'), D={on:false, moved:false, y0:0, was:false, travel:0, timer:0};
+  const settle=()=>{ clearTimeout(D.timer); D.timer=0; dock.style.transition=''; dock.style.transform=''; };
+  const start=y=>{ if(!isPhone()) return; if(D.timer) { settle(); if(D.closing) openTab(''); } D.closing=false; D.on=true; D.moved=false; D.y0=y; D.was=!!UI.tab; };
+  // the first real movement opens the page (if the sheet is down) so there is something to pull up
+  const move=y=>{
+    if(!D.on) return false;
+    const dy=y-D.y0;
+    if(!D.moved){
+      if(Math.abs(dy)<6) return false;
+      D.moved=true;
+      let up, down;
+      if(D.was){ lastTab=UI.tab; up=dock.offsetHeight; openTab(''); down=dock.offsetHeight; openTab(lastTab); }
+      else { down=dock.offsetHeight; openTab(lastTab); up=dock.offsetHeight; }
+      D.travel=Math.max(1,up-down);
+    }
+    dock.style.transform=`translateY(${clamp((D.was?0:D.travel)+dy, 0, D.travel)}px)`;
+    measureClear(); return true;
+  };
+  const end=y=>{
+    if(!D.on) return; D.on=false; if(!D.moved) return;
+    const dy=y-D.y0, open=Math.abs(dy)>=TUNING.SHEET_SWIPE ? dy<0 : D.was;
+    D.closing=!open;
+    dock.style.transition=calm.matches?'none':'transform .18s ease-out'; dock.style.transform=`translateY(${open?0:D.travel}px)`;
+    setTimeout(()=>{ D.moved=false; }, 60);
+    D.timer=setTimeout(()=>{ if(!open) openTab(''); settle(); measureClear(); }, calm.matches?0:190);
+  };
+  for(const el of [g,$('acts')]){
+    let ly=0;
+    el.addEventListener('touchstart', e=>{ if(e.touches.length===1){ ly=e.touches[0].clientY; start(ly); } }, {passive:true});
+    el.addEventListener('touchmove', e=>{ if(!D.on) return; ly=e.touches[0].clientY; if(e.cancelable) e.preventDefault(); move(ly); }, {passive:false});
+    el.addEventListener('touchend', ()=>end(ly));
+    el.addEventListener('touchcancel', ()=>end(ly));
+  }
+  g.addEventListener('pointerdown', e=>{ if(e.pointerType!=='mouse') return; start(e.clientY); try{ g.setPointerCapture(e.pointerId); }catch(err){} });
+  g.addEventListener('pointermove', e=>{ if(e.pointerType==='mouse') move(e.clientY); });
+  g.addEventListener('pointerup', e=>{ if(e.pointerType==='mouse') end(e.clientY); });
+  g.addEventListener('pointercancel', e=>{ if(e.pointerType==='mouse') end(e.clientY); });
+  // a click that ends a mouse drag isn't a tap
+  g.addEventListener('click', ()=>{ if(D.moved){ D.moved=false; return; } if(UI.tab) lastTab=UI.tab; openTab(UI.tab?'':lastTab); });
 }
 
 /* ---------------------------------------------------------------------
