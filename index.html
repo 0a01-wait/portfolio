@@ -131,7 +131,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .shot { position: relative; background: #000; overflow: hidden; }
 .shot > img, .shot > video { width: 100%; height: 100%; object-fit: cover; }
-.shot > video.over { position: absolute; inset: 0; }
+/* A work with several clips: the still picture is the middle layer. A clip gets ready below it, then moves in front. */
+[data-player] .shot { isolation: isolate; }
+[data-player] .shot > img { position: relative; z-index: 1; }
+.shot > video.over { position: absolute; inset: 0; z-index: 0; }
+.shot > video.over.leaving { z-index: 2; }
+.shot > video.over.front { z-index: 3; }
 
 /* Row of buttons under a picture: which clip to watch, and its sound */
 .watch { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; font-size: var(--t-small); }
@@ -295,11 +300,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
         <div class="shot"><img src="oramic-1920.webp" srcset="oramic-960.webp 960w, oramic-1920.webp 1920w" sizes="100vw" width="1920" height="1171" alt="Oramic playing a marbled painting: circles mark the shapes it is reading, each tagged with its note, with voices, signals and a scrolling score around the picture"></div>
         <div class="watch" role="group" aria-label="Oramic views">
           <button type="button" aria-pressed="true">Picture</button>
-          <button type="button" aria-pressed="false" data-src="oramic-controls.mp4" data-poster="oramic-controls.jpg" data-label="the controls, playing a picture">Controls</button>
-          <button type="button" aria-pressed="false" data-src="oramic-hud.mp4" data-poster="oramic-hud.jpg" data-label="the HUD, playing a video">HUD</button>
-          <button type="button" aria-pressed="false" data-src="oramic-transit-hud.mp4" data-poster="oramic-transit-hud.jpg" data-label="the HUD, playing subway and taxi data">Transit HUD</button>
-          <button type="button" aria-pressed="false" data-src="oramic-map.mp4" data-poster="oramic-map.jpg" data-label="the picture alone, subway and taxi data">Map</button>
-          <button type="button" aria-pressed="false" data-src="oramic-live-mta.mp4" data-poster="oramic-live-mta.jpg" data-label="a live MTA map, every train running now, one train's next stops">Live MTA</button>
+          <button type="button" aria-pressed="false" data-src="oramic-controls.mp4" data-label="the controls, playing a picture">Controls</button>
+          <button type="button" aria-pressed="false" data-src="oramic-hud.mp4" data-label="the HUD, playing a video">HUD</button>
+          <button type="button" aria-pressed="false" data-src="oramic-transit-hud.mp4" data-label="the HUD, playing subway and taxi data">Transit HUD</button>
+          <button type="button" aria-pressed="false" data-src="oramic-map.mp4" data-label="the picture alone, subway and taxi data">Map</button>
+          <button type="button" aria-pressed="false" data-src="oramic-live-mta.mp4" data-label="a live MTA map, every train running now, one train's next stops">Live MTA</button>
+          <button type="button" aria-pressed="false" data-src="oramic-fly-uptown.mp4" data-label="a flight uptown over Manhattan at night, playing the trains running now">Fly Uptown</button>
           <button type="button" class="sound" aria-pressed="false" hidden>Sound off</button>
         </div>
       </div>
@@ -477,6 +483,7 @@ const TUNING = {
   TIME_OFFSET: 40.0,    // seconds added to the clock so the first frame is already well developed
   STILL_TIME: 52.0,     // clock used for the single still frame when reduced motion is requested
   NAME_TRACK: -0.045,   // letter-spacing of the name in the painting, in ems (-0.08–0)
+  CLIP_OVERLAP: 0.3,    // seconds a replaced clip stays behind the new one (0.1–1)
   NAME_STACK: 1.05      // painting narrower than this width/height ratio sets the name on two lines (0.8–1.4)
 };
 
@@ -897,45 +904,137 @@ function setupSound(btn, v) {
   });
 }
 
+/* whenPainted
+   Calls back once a video that was just started is really showing pictures:
+   its clock is running and it holds the current frame, two checks in a row.
+   Returns a function that calls the wait off. */
+function whenPainted(v, done) {
+  let id = 0, good = 0;
+  const look = () => {
+    good = v.currentTime > 0 && v.readyState >= 2 ? good + 1 : 0;
+    if (good >= 2) done(); else id = requestAnimationFrame(look);
+  };
+  id = requestAnimationFrame(look);
+  return () => cancelAnimationFrame(id);
+}
+
 /* setupPlayers
    A work with a row of buttons under it ([data-player]) opens on its still
-   picture. A button with data-src lays that clip over the picture and plays
-   it; when it ends the next clip follows, and the last leads back to the
-   first. "Picture" takes the video away again. The Sound button only shows
-   while a clip that has sound is up. Nothing is downloaded until a clip is
-   asked for, and a clip pauses when it scrolls off the screen. */
+   picture. A button with data-src plays that clip in its place; when it
+   ends the next clip follows, and the last leads back to the first.
+   "Picture" brings the still back.
+   Two video players take turns. The next clip starts underneath whatever is
+   showing and only comes to the front once it has drawn a frame, so nothing
+   flashes in between. The clip it replaces stays just behind it for a
+   moment longer, in case the browser is slow to redraw. The Sound button only shows while a clip that has
+   sound is up. Nothing is downloaded until a clip is asked for, and a clip
+   pauses when it scrolls off the screen. */
 function setupPlayers() {
   document.querySelectorAll('[data-player]').forEach(box => {
     const shot = box.querySelector('.shot');
     const btns = [...box.querySelectorAll('.watch button:not(.sound)')];
     const sound = box.querySelector('.sound');
     const clips = btns.filter(b => b.dataset.src);
-    const v = document.createElement('video');
-    v.className = 'over'; v.muted = true; v.playsInline = true; v.hidden = true;
-    shot.appendChild(v);
-    if (sound) setupSound(sound, v);
+    let front = null;            // the player on show, or null while the still picture is
+    let next = null;             // the player getting ready underneath, if any
+    let leaving = 0;             // timer that clears the clip just replaced
+    let cancelWait = () => {};   // calls off that player's turn
+    let muted = true, onScreen = true;
+
+    /* mark: press one button and bring the Sound button in line with it */
+    const mark = b => {
+      btns.forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      if (!sound) return;
+      sound.hidden = !b.dataset.src;
+      sound.setAttribute('aria-pressed', String(!muted));
+      sound.textContent = muted ? 'Sound off' : 'Sound on';
+    };
+
+    /* empty: stop a player, drop its clip and send it back under the picture */
+    const empty = v => {
+      v.classList.remove('front', 'leaving');
+      v.pause(); v.hidden = true;
+      v.removeAttribute('src'); v.load();
+    };
+
+    /* start: play a clip; if the browser refuses it with sound, play it silently */
+    const start = v => {
+      const p = v.play();
+      if (p && p.catch) p.catch(err => {
+        if (err.name !== 'NotAllowedError' || v.muted) return;
+        v.muted = muted = true;
+        mark(v.button);
+        play(v);
+      });
+    };
 
     /* show: put one button's clip (or the still picture) up */
     const show = b => {
-      btns.forEach(x => x.setAttribute('aria-pressed', String(x === b)));
-      const clip = !!b.dataset.src;
-      v.hidden = !clip;
-      if (sound) sound.hidden = !clip;
-      if (!clip) { v.pause(); v.removeAttribute('src'); v.load(); return; }
+      cancelWait();
+      if (next) { empty(next); next = null; }
+      mark(b);
+      if (!b.dataset.src) {
+        clearTimeout(leaving);
+        players.forEach(empty);
+        front = null;
+        return;
+      }
+      if (front && front.button === b && !front.ended) { front.muted = muted; start(front); return; }
+
+      const v = players.find(x => x !== front);
+      const old = front;
+      clearTimeout(leaving);
+      if (!v.hidden) empty(v);
+      next = v;
+      if (old) old.muted = true;
+      v.button = b;
+      v.hidden = false;
+      v.muted = muted;
       v.loop = clips.length === 1;
-      if (b.dataset.poster) v.poster = b.dataset.poster;
       v.setAttribute('aria-label', `${box.dataset.player}, video: ${b.dataset.label}`);
       v.src = b.dataset.src;
-      play(v);
+      start(v);
+      cancelWait = whenPainted(v, () => {
+        v.classList.add('front');
+        front = v; next = null;
+        if (old) {
+          old.classList.replace('front', 'leaving');
+          old.pause();
+          leaving = setTimeout(() => empty(old), TUNING.CLIP_OVERLAP * 1000);
+        }
+        if (!onScreen) v.pause();
+      });
     };
+
+    const players = [0, 1].map(() => {
+      const v = document.createElement('video');
+      v.className = 'over'; v.playsInline = true; v.hidden = true;
+      v.addEventListener('ended', () => {
+        if (v === front && !next) show(clips[(clips.indexOf(v.button) + 1) % clips.length]);
+      });
+      /* a clip that will not load leaves up what was already showing */
+      v.addEventListener('error', () => {
+        if (v !== next) return;
+        cancelWait(); empty(v); next = null;
+        if (front) front.muted = muted;
+        mark(front ? front.button : btns.find(x => !x.dataset.src));
+      });
+      shot.appendChild(v);
+      return v;
+    });
+
     btns.forEach(b => b.addEventListener('click', () => show(b)));
-    v.addEventListener('ended', () => {
-      const i = clips.findIndex(b => b.getAttribute('aria-pressed') === 'true');
-      show(clips[(i + 1) % clips.length]);
+    if (sound) sound.addEventListener('click', () => {
+      const v = next || front;
+      muted = !muted;
+      v.muted = muted;
+      mark(v.button);
+      start(v);
     });
     new IntersectionObserver(e => {
-      if (v.hidden) return;
-      if (e[0].isIntersecting) play(v); else v.pause();
+      onScreen = e[0].isIntersecting;
+      if (!front) return;
+      if (onScreen) start(front); else front.pause();
     }).observe(shot);
   });
 }
