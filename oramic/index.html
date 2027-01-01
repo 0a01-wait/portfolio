@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Oramic Web</title>
-<meta name="claude:search" content="A browser instrument that plays pictures as music: a scan line reads an image, video, drawing or a live map of New York subway trains, and each colour is a voice whose height is its pitch. Dark, glowing stage with panels for voices, harmony, style and presets. Also: image sonification, picture synthesizer, Oramics, graphic score player.">
+<meta name="claude:search" content="A browser instrument that plays pictures as music: a scan line reads an image, video, drawing or a live map of New York subway trains, and each color is a voice whose height is its pitch. Dark, glowing stage with panels for voices, harmony, style and presets. Also: image sonification, picture synthesizer, Oramics, graphic score player.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE: a quiet instrument at night — telemetry, not decoration.
    IDEA: an Oramics film strip read by a moving scan line; the picture is the score.
-   PICTURE: the source image has the whole window, a dim blurred copy of it filling what it leaves; its colour segments outlined, a scan line sweeping, sparks where notes fire.
-   COLOUR and TYPE: near-black panels, ivory ink. The one accent is the leading voice's colour, taken from the picture (--acc, set by easeAccent). Manrope throughout, figures tabular.
+   PICTURE: the source image has the whole window, a dim blurred copy of it filling what it leaves; its color segments outlined, a scan line sweeping, sparks where notes fire.
+   COLOR and TYPE: near-black panels, ivory ink. The one accent is the leading voice's color, taken from the picture (--acc, set by easeAccent). Manrope throughout, figures tabular.
    LAYOUT: the controls are four pages (picture, voices, music, draw), one open at a time over the picture. Wide: a rail and a drawer at the left, meters below. Phones: a sheet at the bottom with Play, the five voices and the pages. G cycles controls → HUD → picture only. */
 :root{color-scheme:dark;--bg:#050607;--panel:rgba(18,21,26,.9);--field:rgba(236,238,240,.07);--on:rgba(236,238,240,.14);
   --line:rgba(236,238,240,.12);--ink:#eceef0;--dim:#a2a9b0;--acc:#eceef0;--sans:Manrope,system-ui,sans-serif;--mono:ui-monospace,Menlo,monospace;
@@ -114,7 +114,7 @@ body:not(.open) #pages{transform:translateX(-22px);opacity:0;visibility:hidden;t
 .note{font-size:13px;color:var(--dim);margin:0}
 .trainbox{display:grid;gap:8px}
 .huerow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
-.huerow.dim{opacity:.4}   /* a Shade (black/grey/white) is chosen: the hue isn't used */
+.huerow.dim{opacity:.4}   /* a Shade (black/gray/white) is chosen: the hue isn't used */
 #voicesPb{display:flex;flex-direction:column;gap:4px}
 .voice{border-radius:10px;margin:0 -8px;padding:4px 8px}
 .voice.sel{background:var(--field);padding-bottom:12px}
@@ -216,7 +216,7 @@ body.v2 #viewBtn{opacity:.45}body.v2 #viewBtn:focus-visible{opacity:1}
   <header id="top">
     <div class="mark">Oramic</div>
     <div class="ros">
-      <div class="ro rokey"><b><i id="rKeySw" class="ksw" title="colour that chose the key"></i><span id="rKey">—</span></b><span id="rKeySrc">key</span></div>
+      <div class="ro rokey"><b><i id="rKeySw" class="ksw" title="color that chose the key"></i><span id="rKey">—</span></b><span id="rKeySrc">key</span></div>
       <div class="ro w"><b id="rBar">1.1</b><span>bar.beat</span></div>
       <div class="ro"><b id="rBpm">96</b><span>bpm</span></div>
       <div class="oct w"><button class="btn sm" id="octDn" type="button" title="Octave down (,)" aria-label="Octave down">−</button><div class="ro"><b class="rOct">0</b><span>octave</span></div><button class="btn sm" id="octUp" type="button" title="Octave up (.)" aria-label="Octave up">+</button></div>
@@ -238,7 +238,7 @@ body.v2 #viewBtn{opacity:.45}body.v2 #viewBtn:focus-visible{opacity:1}
       <div class="page" id="page-picture" role="tabpanel" aria-labelledby="tab-picture">
         <div class="pb">
       <label class="ctl"><span class="cl">Picture</span><select id="srcSel">
-        <option value="demo:fields">Demo — colour fields</option>
+        <option value="demo:fields">Demo — color fields</option>
         <option value="trains">Live subway trains</option>
         <option value="paper">Paper — draw your own score</option>
         <option value="file" id="fileOpt">Your image or video…</option>
@@ -250,7 +250,7 @@ body.v2 #viewBtn{opacity:.45}body.v2 #viewBtn:focus-visible{opacity:1}
         <label class="ctl"><span class="cl">Notes from</span><select data-path="trains.notes"><option value="scan">The scan line</option><option value="arrive">Station arrivals</option></select></label>
         <p class="note" id="trainSel" aria-live="polite"></p>
       </div>
-      <div class="row"><button class="tog" type="button" data-path="view.overlays" aria-pressed="true">Overlays</button><button class="tog" type="button" data-path="view.fill" aria-pressed="false">Fill the window</button><button class="btn" type="button" id="repick">Re-pick colours</button></div>
+      <div class="row"><button class="tog" type="button" data-path="view.overlays" aria-pressed="true">Overlays</button><button class="tog" type="button" data-path="view.fill" aria-pressed="false">Fill the window</button><button class="btn" type="button" id="repick">Re-pick colors</button></div>
       <div class="row"><button class="tog" type="button" data-path="auto.setup" aria-pressed="true">New picture sets itself up</button><button class="btn" type="button" id="setupBtn">Set up from picture</button></div>
       <p class="note" id="setupNote" aria-live="polite"></p>
       <label class="ctl"><span class="cl">Detail</span><input type="range" data-path="view.detail" min="0" max="1" step="0.01" aria-describedby="detailNote"><output data-out="view.detail" data-fmt="pct"></output></label>
@@ -284,7 +284,7 @@ body.v2 #viewBtn{opacity:.45}body.v2 #viewBtn:focus-visible{opacity:1}
 
   <div id="startOv">
     <h1>Oramic</h1>
-    <p>The picture is the score. A scan line reads its colours; each colour is a voice, height is pitch, width is length, size and contrast are loudness, outlines brighten the tone.</p>
+    <p>The picture is the score. A scan line reads its colors; each color is a voice, height is pitch, width is length, size and contrast are loudness, outlines brighten the tone.</p>
     <div class="row"><button class="btn play" id="startBtn" type="button">Start sound</button><label for="fileIn" class="btn" id="startFile">Choose a picture</label></div>
     <p class="keys">Space play/stop, G views, O overlays, K staff, comma and period octave, 1–5 voices. Drop a file to play it.</p>
   </div>
@@ -301,16 +301,16 @@ const TUNING = {
   ANALYSIS_MAX_H: 128,   // cap on analysis height for tall pictures; 64–192
   OVERLAY_W: 640,        // resolution of the drawn segment outlines (display only); 320–1280. Higher = finer lines, more CPU
   DEMO_W: 1280,          // demo picture canvas width (height = 2/3 of it); 640–1920
-  K_COLORS: 5,           // picture colours (one per voice). The GUI has five voices, keep at 5
-  KMEANS_ITERS: 5,       // k-means passes per palette update; 3–10 (more = steadier colours, more CPU)
+  K_COLORS: 5,           // picture colors (one per voice). The GUI has five voices, keep at 5
+  KMEANS_ITERS: 5,       // k-means passes per palette update; 3–10 (more = steadier colors, more CPU)
   KMEANS_STRIDE: 3,      // sample every Nth pixel for k-means; 1–6
-  PALETTE_EVERY: 12,     // analysis frames between palette updates; 4–60 (lower = colours follow motion faster)
-  MIN_COLOR_AREA: 0.015, // a colour covering less than this share of the frame counts as missing; 0.005–0.05
+  PALETTE_EVERY: 12,     // analysis frames between palette updates; 4–60 (lower = colors follow motion faster)
+  MIN_COLOR_AREA: 0.015, // a color covering less than this share of the frame counts as missing; 0.005–0.05
   MIN_RUN: 0.05,         // shortest vertical segment (share of height) that sounds at Detail 50%; 0.02–0.2
   DETAIL_SPAN: 4,        // Detail range: at 0% the shortest sounding segment is MIN_RUN×this, at 100% MIN_RUN÷this; 2–8
   PAPER_MIN_RUN: 0.004,  // the same on paper at Detail 50%, where a pen line is thin: any line one analysis row tall plays; 0.002–0.05
   PAPER_MIN_AREA: 0.0015,// on paper, a voice counts as present from this share of the frame (a single thin line); 0.0005–0.02
-  BIG_COLOR_AREA: 0.08,  // share a colour needs to count as "distinct" for canon follower count; 0.03–0.2
+  BIG_COLOR_AREA: 0.08,  // share a color needs to count as "distinct" for canon follower count; 0.03–0.2
   TICKS_PER_BAR: 48,     // scheduler grid: 48 = 16ths (3 ticks) and 8th-triplets (4 ticks). Leave at 48
   SCHEDULE_AHEAD_TOUCH: 0.3, // the same on phones and tablets, whose timers wake late; 0.15–0.5
   LATE_DROP: 0.02,       // a note this late (s) is dropped instead of played late, keeping the beat steady; 0.005–0.1
@@ -321,14 +321,14 @@ const TUNING = {
   HOLD_DRIFT: 2,         // Hold: rows (analysis px) a held line may wander per step and still count as the same line, while its pitch stays the same; 0–4
   PAPER_POLY: 6,         // on paper, each voice can sound at least this many drawn lines at once (its Polyphony setting if higher); 2–12
   HOLD_GAP: 0.97,        // Hold: a held note sounds this share of its shape's length, leaving a hair of space before the next; 0.9–1.0
-  SETUP_MERGE: 0.085,    // picture setup: two picked colours closer than this (Oklab) are one, played by one voice; 0.05–0.15
-  SETUP_SHAPE: 0.002,    // …smallest patch of a colour counted as a shape, share of the picture; 0.001–0.01
+  SETUP_MERGE: 0.085,    // picture setup: two picked colors closer than this (Oklab) are one, played by one voice; 0.05–0.15
+  SETUP_SHAPE: 0.002,    // …smallest patch of a color counted as a shape, share of the picture; 0.001–0.01
   SETUP_SHAPES_FULL: 45, // …this many shapes read as fully busy; 20–90
   SETUP_EDGE: 0.12,      // …outline strength that counts as an edge; 0.06–0.3
   SETUP_EDGE_FULL: 0.34, // …share of the picture on edges that reads as fully busy; 0.2–0.6
-  SETUP_MOTION_FULL: 0.1,// …the analyser's motion that reads as all movement; 0.05–0.3
+  SETUP_MOTION_FULL: 0.1,// …the analyzer's motion that reads as all movement; 0.05–0.3
   SETUP_BPM: [58, 138],  // …tempo of the calmest and the busiest picture; 40–180
-  SETUP_WIDE: 3,         // …a colour whose shapes are at least this many beats wide gets an instrument that sustains, a narrower one a struck instrument; 1–6
+  SETUP_WIDE: 3,         // …a color whose shapes are at least this many beats wide gets an instrument that sustains, a narrower one a struck instrument; 1–6
   SETUP_PLAIN: 0.4,      // …under this busyness a lead with fewer than 3 shapes walks inside its shape instead of holding one note; 0.2–0.6
   SETUP_LOOK_MS: 3000,   // …a video is looked at again this long after it opens, now that its movement is known; 1000–8000
   HOLD_WOBBLE: 1,        // a held shape's note lasts while its middle stays within this many scale notes; 0–3 (0 = every step of a slope is a new note)
@@ -338,7 +338,7 @@ const TUNING = {
   BASS_OPEN: 2.6,        // bass: how far its filter stays open as a note goes on, × the note's frequency; 1.5 (round) – 5 (bright)
   CROWD_LOW: 52,         // below this MIDI note two voices keep a fifth apart, so the low end stays clear; 40–60
   CLEAR_REACH: 7,        // a note another voice is playing may move this many semitones to a free one; 3–12
-  CONTRAST_FULL: 0.5,    // colour difference between a shape and its surroundings (RGB distance) that plays at full loudness; 0.3–0.9
+  CONTRAST_FULL: 0.5,    // color difference between a shape and its surroundings (RGB distance) that plays at full loudness; 0.3–0.9
   STOP_RELEASE: 0.12,    // on Stop, notes still sustaining (long held ones) fade out with this time constant (s); 0.03–0.5
   GLIDE: 0.06,           // drawn-mode pitch glide time constant (s); 0.01–0.3
   REVERB_SECONDS: 2.6,   // generated reverb tail; 1–5
@@ -348,7 +348,7 @@ const TUNING = {
   AUTOSAVE_MS: 30000,    // automatic session save interval
   NOTES_SMOOTH: 0.6,     // time constant (s) smoothing the top-bar notes count; 0.2–2
   OCTAVE_MAX: 3,         // octave shift reach, up and down; 1–4
-  HUE_GREY_SAT: 0.15,    // hue width: a voice colour below this saturation counts as grey/black/white, so its width becomes a lightness window; 0.08–0.3
+  HUE_GRAY_SAT: 0.15,    // hue width: a voice color below this saturation counts as gray/black/white, so its width becomes a lightness window; 0.08–0.3
   STAFF_HEIGHT: 0.3,     // note staff band height, share of the picture's height; 0.15–0.5
   STAFF_MIN_SPACE: 6,    // smallest staff space (gap between lines) in CSS px; 4–10
   STAFF_ALPHA: 0.62,     // darkness of the band behind the staff; 0–1
@@ -357,10 +357,10 @@ const TUNING = {
   STAFF_AUTO_LEDGERS: 2, // auto clef: a single staff while everything fits with this many ledger lines; 0–4
   PAPER_W: 1280,         // paper width in px (height follows the last picture's aspect); 640–1920
   PEN_STEP: 0.003,       // a new stroke point once the pen moves this far (picture widths); 0.001–0.01
-  PIN_MIN_SAT: 0.5,      // a voice with its hue set: on a picture its colour is at least this saturated (a grey pick has no hue to set); 0.3–0.9
+  PIN_MIN_SAT: 0.5,      // a voice with its hue set: on a picture its color is at least this saturated (a gray pick has no hue to set); 0.3–0.9
   PIN_VAL: [0.35, 0.95], // …and its brightness is kept inside this range so the hue reads; 0.2–1
-  SHADES: { black:0.06, grey:0.5, white:0.94 },  // a voice's Shade on paper: the grey level (0–1) its pen draws in and it listens for; black 0–0.15, white 0.85–1
-  SHADE_PCT: 0.06,       // a voice's Shade on a picture or video: black = the average of its darkest this-share of pixels, white = of its brightest (so a dusk sky's grey-blue birds count as its black); 0.02–0.2
+  SHADES: { black:0.06, gray:0.5, white:0.94 },  // a voice's Shade on paper: the gray level (0–1) its pen draws in and it listens for; black 0–0.15, white 0.85–1
+  SHADE_PCT: 0.06,       // a voice's Shade on a picture or video: black = the average of its darkest this-share of pixels, white = of its brightest (so a dusk sky's gray-blue birds count as its black); 0.02–0.2
   ERASE_R: 0.025,        // eraser reach (picture widths); 0.005–0.1
   GROUND_TOL: 0.035,     // paper: pixels this close to the ground (squared RGB distance) belong to no voice; 0.01–0.1
   FADED_SAVE_W: 480,     // paper's faded-picture ground is kept in presets/session as a JPEG this wide; 240–960 (wider = sharper, more storage)
@@ -372,7 +372,7 @@ const TUNING = {
   FRAME_EASE: 0.11,      // the picture moves to the room left clear with this half-life (s) as panels open and close; 0 (jumps) – 0.4
   AMBIENT: 0.26,         // round the picture: brightness of the blurred copy of it; 0 (black) – 0.7
   AMBIENT_W: 9,          // …that copy's width in px before it is stretched: smaller is softer; 5–32
-  ACCENT_EASE: 0.35,     // the accent takes the leading voice's colour with this half-life (s); 0–2
+  ACCENT_EASE: 0.35,     // the accent takes the leading voice's color with this half-life (s); 0–2
   ACCENT_MIN_L: 0.42,    // …lightened to at least this luminance, so dark text on it reads; 0.3–0.7
   METER_FALL: 0.16,      // half-life (s) of a voice meter coming down; 0.05–0.6
   SHEET_SWIPE: 36,       // phones: a drag of the sheet's handle this far (px) opens or closes it; 16–90
@@ -411,9 +411,9 @@ const TUNING = {
   TRAIN_STALE_S: 900,    // …a position older than this (s) is a stuck or stored train, left out; 120–3600
   TRAIN_TAP_PX: 26,      // …how near a train a tap must land to follow it (CSS px); 12–44
 };
-// Five pen colours for paper, one per voice (darkest first, like the picture's colours).
+// Five pen colors for paper, one per voice (darkest first, like the picture's colors).
 const PEN_COLORS = ['#2c58d6','#d8362a','#b84bc8','#22a85a','#f0b21b'];
-// Ground colours for paper; "auto" picks one from the last picture's brightness.
+// Ground colors for paper; "auto" picks one from the last picture's brightness.
 const GROUNDS = {black:'#050505', white:'#f7f7f4', warm:'#ece2cc'};
 
 /* ---------------------------------------------------------------------
@@ -427,7 +427,7 @@ const SCALES = {
   'major pentatonic':[0,2,4,7,9], 'minor pentatonic':[0,3,5,7,10],
   'whole tone':[0,2,4,6,8,10], 'chromatic':[0,1,2,3,4,5,6,7,8,9,10,11]
 };
-// Affect: hue of the frame's dominant colour → key and mode. Roots chosen to share notes (mostly C-major family).
+// Affect: hue of the frame's dominant color → key and mode. Roots chosen to share notes (mostly C-major family).
 const AFFECT = [
   {h:0,   name:'red',     root:4, scale:'phrygian'},
   {h:30,  name:'orange',  root:7, scale:'mixolydian'},
@@ -438,7 +438,7 @@ const AFFECT = [
   {h:275, name:'violet',  root:9, scale:'harmonic minor'},
   {h:320, name:'magenta', root:2, scale:'major pentatonic'}
 ];
-const AFFECT_NEUTRAL = {name:'grey', root:9, scale:'minor pentatonic'};
+const AFFECT_NEUTRAL = {name:'gray', root:9, scale:'minor pentatonic'};
 const TIMBRES = ['sine','pluck','bell','pad','lead','bass'];
 const RATES = {'1/16':1,'1/8':2,'1/4':4,'1/2':8,'1 bar':16};
 
@@ -446,11 +446,11 @@ const RATES = {'1/16':1,'1/8':2,'1/4':4,'1/2':8,'1 bar':16};
    voiceDef — one voice's settings from its instrument, range, step,
    level and polyphony; the rest at their defaults. hold: a shape's width
    is its note's length. joins: while the voice is off, the voice that
-   plays its colour too (picture setup: two shades of one colour), or -1
+   plays its color too (picture setup: two shades of one color), or -1
    --------------------------------------------------------------------- */
 function voiceDef(timbre, low, high, rate, level, poly){
   return {on:true, mode:'notes', timbre, low, high, rate, level, poly, followOct:true, hueWidth:180, hue:0, hueSet:false,
-    shade:'colour', solo:false, len:1, hold:true, joins:-1, job:''};
+    shade:'color', solo:false, len:1, hold:true, joins:-1, job:''};
 }
 
 /* ---------------------------------------------------------------------
@@ -524,9 +524,9 @@ function hsv2rgb(h,s,v){
 }
 
 /* ---------------------------------------------------------------------
-   voicePenHex — the colour a voice is drawn in on paper: its Shade
-   (black/grey/white) if chosen, else its pen colour, or with its hue set,
-   that hue at the pen colour's saturation/brightness
+   voicePenHex — the color a voice is drawn in on paper: its Shade
+   (black/gray/white) if chosen, else its pen color, or with its hue set,
+   that hue at the pen color's saturation/brightness
    --------------------------------------------------------------------- */
 function voicePenHex(k){
   const v=state.voices[k];
@@ -538,17 +538,17 @@ function voicePenHex(k){
 }
 
 /* ---------------------------------------------------------------------
-   shadeLevel — a voice's Shade as a grey level 0..1 (SHADES), or null
-   when it is 'colour' (then its hue, set or picked, applies)
+   shadeLevel — a voice's Shade as a gray level 0..1 (SHADES), or null
+   when it is 'color' (then its hue, set or picked, applies)
    --------------------------------------------------------------------- */
 function shadeLevel(v){
-  const sh=v && v.shade; return sh && sh!=='colour' && TUNING.SHADES[sh]!=null ? TUNING.SHADES[sh] : null;
+  const sh=v && v.shade; return sh && sh!=='color' && TUNING.SHADES[sh]!=null ? TUNING.SHADES[sh] : null;
 }
 
 /* ---------------------------------------------------------------------
    measureShades — on a picture, what Shade means right now: black = the
-   mean colour of the darkest SHADE_PCT of the sampled pixels, white = of
-   the brightest, grey = a neutral grey at the median brightness. Relative,
+   mean color of the darkest SHADE_PCT of the sampled pixels, white = of
+   the brightest, gray = a neutral gray at the median brightness. Relative,
    because a video's "black" is rarely 0 (dusk birds, shadows, night sky)
    --------------------------------------------------------------------- */
 function measureShades(samples){
@@ -557,24 +557,24 @@ function measureShades(samples){
   const m=Math.max(1, Math.round(n*TUNING.SHADE_PCT));
   const mean=arr=>{ let r=0,g=0,b=0; for(const [,p] of arr){ r+=A.r[p]; g+=A.g[p]; b+=A.b[p]; } return [r/arr.length, g/arr.length, b/arr.length]; };
   const med=L[n>>1][0];
-  A.shadeRef={ black:mean(L.slice(0,m)), white:mean(L.slice(n-m)), grey:[med,med,med] };
+  A.shadeRef={ black:mean(L.slice(0,m)), white:mean(L.slice(n-m)), gray:[med,med,med] };
 }
 
 /* ---------------------------------------------------------------------
-   applyPins — on a picture, each voice with its hue set has its colour
-   centre turned to that hue (keeping the picked saturation and brightness,
+   applyPins — on a picture, each voice with its hue set has its color
+   center turned to that hue (keeping the picked saturation and brightness,
    raised to PIN_MIN_SAT and kept inside PIN_VAL), so the voice listens to
-   that hue in the picture instead of the colour k-means found; a voice
-   with a Shade listens for that black, grey or white instead (on a
+   that hue in the picture instead of the color k-means found; a voice
+   with a Shade listens for that black, gray or white instead (on a
    picture, its darkest / median / brightest tones: measureShades). Run after
-   every k-means step so the other colours settle around it
+   every k-means step so the other colors settle around it
    --------------------------------------------------------------------- */
 function applyPins(){
   const c=A.centers;
   for(let k=0;k<K;k++){
     const v=state.voices[k]; if(!v) continue;
     const sh=shadeLevel(v);
-    if(sh!=null){                                                                  // black / grey / white
+    if(sh!=null){                                                                  // black / gray / white
       const ref = SRC.kind!=='paper' && A.shadeRef ? A.shadeRef[v.shade] : null;   // picture: relative to it
       if(ref){ c[k*3]=ref[0]; c[k*3+1]=ref[1]; c[k*3+2]=ref[2]; } else { c[k*3]=c[k*3+1]=c[k*3+2]=sh; }
       continue;
@@ -587,15 +587,15 @@ function applyPins(){
 }
 
 /* =====================================================================
-   ANALYSER
-   Each analysis frame: draws the source small, finds five picture colours
-   (warm-started k-means so each colour keeps its voice), labels every pixel,
-   runs a Sobel edge pass (outlines), and measures per-colour area, saturation,
-   centre x and edge density plus whole-frame feel (warmth, brightness,
-   colourfulness) and motion.
+   ANALYZER
+   Each analysis frame: draws the source small, finds five picture colors
+   (warm-started k-means so each color keeps its voice), labels every pixel,
+   runs a Sobel edge pass (outlines), and measures per-color area, saturation,
+   center x and edge density plus whole-frame feel (warmth, brightness,
+   colorfulness) and motion.
    ===================================================================== */
 const K = TUNING.K_COLORS;
-/* minArea — the share of the frame a colour needs to count as present: far less on paper, where one thin pen line is a whole part */
+/* minArea — the share of the frame a color needs to count as present: far less on paper, where one thin pen line is a whole part */
 const minArea = () => SRC.kind==='trains' ? 1e-6 : SRC.kind==='paper' ? TUNING.PAPER_MIN_AREA : TUNING.MIN_COLOR_AREA;
 const NONE = 255;   // label of a paper pixel that belongs to no voice (the ground)
 const A = {
@@ -610,10 +610,10 @@ A.ctx = A.cv.getContext('2d', {willReadFrequently:true});
 A.ovCtx = A.ov.getContext('2d');
 
 /* ---------------------------------------------------------------------
-   analyseResize — sets the analysis size from the source aspect and
+   analyzeResize — sets the analysis size from the source aspect and
    (re)allocates all per-pixel buffers
    --------------------------------------------------------------------- */
-function analyseResize(sw, sh){
+function analyzeResize(sw, sh){
   const w = TUNING.ANALYSIS_W, h = clamp(Math.round(w*sh/sw), 16, TUNING.ANALYSIS_MAX_H);
   if(w===A.w && h===A.h) return;
   A.w=w; A.h=h; A.cv.width=w; A.cv.height=h;
@@ -627,7 +627,7 @@ function analyseResize(sw, sh){
 
 /* ---------------------------------------------------------------------
    kmeansInit — k-means++ seeding (seeded random, so the same picture
-   always gives the same colours), used on a fresh pick
+   always gives the same colors), used on a fresh pick
    --------------------------------------------------------------------- */
 function kmeansInit(samples){
   const rnd = mulberry32(1234), c = A.centers, n = samples.length;
@@ -646,8 +646,8 @@ function kmeansInit(samples){
 
 /* ---------------------------------------------------------------------
    kmeansRefine — Lloyd iterations over a pixel subsample, warm-started
-   from the current centres; an empty cluster is reseeded at the sample
-   farthest from its centre; voices with a set hue are re-pinned each step
+   from the current centers; an empty cluster is reseeded at the sample
+   farthest from its center; voices with a set hue are re-pinned each step
    --------------------------------------------------------------------- */
 function kmeansRefine(samples){
   const c=A.centers, sums=new Float32Array(K*4);
@@ -669,7 +669,7 @@ function kmeansRefine(samples){
 }
 
 /* ---------------------------------------------------------------------
-   sortCentersByLuminance — after a fresh pick, darkest colour → voice 1
+   sortCentersByLuminance — after a fresh pick, darkest color → voice 1
    (bass) … lightest → voice 5, so register follows lightness
    --------------------------------------------------------------------- */
 function sortCentersByLuminance(){
@@ -681,7 +681,7 @@ function sortCentersByLuminance(){
 }
 
 /* ---------------------------------------------------------------------
-   displayColor — a picture colour lifted toward white until it reads on
+   displayColor — a picture color lifted toward white until it reads on
    black (for swatches, outlines and sparks); returns a CSS rgb string
    --------------------------------------------------------------------- */
 function displayColor(r,g,b){
@@ -692,12 +692,12 @@ function displayColor(r,g,b){
 }
 
 /* ---------------------------------------------------------------------
-   analyse — one full analysis pass on the current source element
+   analyze — one full analysis pass on the current source element
    --------------------------------------------------------------------- */
-function analyse(src, sw, sh){
+function analyze(src, sw, sh){
   if(!sw||!sh) return;
-  if(SRC.kind==='trains'){ analyseTrains(); return; }
-  analyseResize(sw, sh);
+  if(SRC.kind==='trains'){ analyzeTrains(); return; }
+  analyzeResize(sw, sh);
   const w=A.w, h=A.h, n=w*h;
   A.ctx.drawImage(src, 0, 0, w, h);
   let px; try{ px = A.ctx.getImageData(0,0,w,h).data; }catch(e){ return; }
@@ -723,7 +723,7 @@ function analyse(src, sw, sh){
   }
   A.edgeMean = eSum/n;
 
-  // palette (paper: fixed, the five pen colours)
+  // palette (paper: fixed, the five pen colors)
   if(SRC.kind==='paper'){
     if(A.fresh || A.repin || A.frame % TUNING.PALETTE_EVERY === 0){
       A.repin=false;
@@ -743,7 +743,7 @@ function analyse(src, sw, sh){
     updateSwatches();
   }
 
-  // label every pixel and gather per-colour stats
+  // label every pixel and gather per-color stats
   const cnt=new Float32Array(K), sx=new Float32Array(K), se=new Float32Array(K), c=A.centers;
   const gr=groundRgb(), tol=TUNING.GROUND_TOL, hw=hueWidths(), jn=joinMap();
   for(let i=0;i<n;i++){
@@ -762,27 +762,27 @@ function analyse(src, sw, sh){
 }
 
 /* ---------------------------------------------------------------------
-   joinMap — for each colour, the voice whose shape it is part of: itself,
+   joinMap — for each color, the voice whose shape it is part of: itself,
    or while its voice is off and joined to another, that one
    --------------------------------------------------------------------- */
 const joinMap = () => state.voices.map((v,k)=> !v.on && v.joins>=0 && v.joins<K && state.voices[v.joins].on ? v.joins : k);
 
 /* ---------------------------------------------------------------------
    hueWidths — each voice's hue width in degrees (180 = no limit, the
-   plain nearest-colour rule)
+   plain nearest-color rule)
    --------------------------------------------------------------------- */
 const hueWidths = () => state.voices.map(v => v.hueWidth ?? 180);
 
 /* ---------------------------------------------------------------------
    hueFits — the hue-width test for a pixel already nearest to voice k's
-   colour. Coloured voice: the pixel's hue must lie within ±width degrees
-   of the voice's hue, and the pixel must not be nearly grey. Grey, black
+   color. Colored voice: the pixel's hue must lie within ±width degrees
+   of the voice's hue, and the pixel must not be nearly gray. Gray, black
    or white voice (hue means nothing there): the width becomes a
    lightness window instead, narrowing toward the voice's own lightness.
    Pixels that fail belong to no voice and play nothing
    --------------------------------------------------------------------- */
 function hueFits(k, r, g, b, wdt){
-  const mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn, s=mx>0?d/mx:0, gs=TUNING.HUE_GREY_SAT;
+  const mx=Math.max(r,g,b), mn=Math.min(r,g,b), d=mx-mn, s=mx>0?d/mx:0, gs=TUNING.HUE_GRAY_SAT;
   if(A.sat[k]>=gs){
     if(s<gs*0.5) return false;
     let h=0; if(d>1e-6){ if(mx===r) h=((g-b)/d)%6; else if(mx===g) h=(b-r)/d+2; else h=(r-g)/d+4; h*=60; if(h<0) h+=360; }
@@ -796,9 +796,9 @@ function hueFits(k, r, g, b, wdt){
    buildOverlay — traces segment outlines at OVERLAY_W resolution (much
    finer than the analysis grid, so lines stay crisp when scaled to the
    stage): re-samples the source, labels each pixel with the nearest
-   picture colour, and marks pixels whose label differs from the right
-   or lower neighbour, tinted with that voice's colour (muted voices
-   grey). Display only — the music still reads the analysis grid
+   picture color, and marks pixels whose label differs from the right
+   or lower neighbor, tinted with that voice's color (muted voices
+   gray). Display only — the music still reads the analysis grid
    --------------------------------------------------------------------- */
 const rgbCache=[];
 let ovLab=null;
@@ -838,8 +838,8 @@ const detailScale = () => Math.pow(TUNING.DETAIL_SPAN, 1 - 2*clamp(state.view.de
 
 /* ---------------------------------------------------------------------
    readColumn — reads the vertical band under the scan line: for each
-   colour, the runs of rows where it holds the band (majority), each with
-   top/bottom, length (share of height), centre y and mean edge strength
+   color, the runs of rows where it holds the band (majority), each with
+   top/bottom, length (share of height), center y and mean edge strength
    --------------------------------------------------------------------- */
 function readColumn(x0, x1){
   if(SRC.kind==='trains') return trainColumn(x0, x1);
@@ -867,7 +867,7 @@ function readColumn(x0, x1){
 
 /* ---------------------------------------------------------------------
    runContrast — how much a shape stands out where the line crosses it,
-   0..1: the colour difference between its middle and the picture just
+   0..1: the color difference between its middle and the picture just
    above and just below it (0.4 when it fills the whole height)
    --------------------------------------------------------------------- */
 function runContrast(r, x){
@@ -916,7 +916,7 @@ function shapeExtent(k, v, r, midi, step, pos, N, rate){
 }
 
 /* ---------------------------------------------------------------------
-   extentAhead — how many scan steps the colour k continues to the right
+   extentAhead — how many scan steps the color k continues to the right
    of the scan line at row cy (gives long notes to wide shapes)
    --------------------------------------------------------------------- */
 function extentAhead(k, cy, xc, bandW, maxSteps){
@@ -929,11 +929,11 @@ function extentAhead(k, cy, xc, bandW, maxSteps){
    holdExtent — Hold's version of extentAhead: follows the line to the
    right even when it wanders up or down by up to HOLD_DRIFT rows per
    step (a hand-drawn line is never one row flat), and stops where the
-   colour ends or the line has moved far enough to play another pitch
+   color ends or the line has moved far enough to play another pitch
    --------------------------------------------------------------------- */
 function holdExtent(k, v, midi, cy, xc, bandW, maxSteps){
   let y=clamp(Math.floor(cy*A.h),0,A.h-1), s=1;
-  const D=TUNING.HOLD_DRIFT, m0=pitchFor(v, (y+0.5)/A.h);   // the start row's pitch can differ from the run centre's
+  const D=TUNING.HOLD_DRIFT, m0=pitchFor(v, (y+0.5)/A.h);   // the start row's pitch can differ from the run center's
   while(s<maxSteps){
     const x=Math.floor(xc+s*bandW); if(x>=A.w) break;
     let ny=-1;
@@ -950,7 +950,7 @@ function holdExtent(k, v, midi, cy, xc, bandW, maxSteps){
 
 /* =====================================================================
    HARMONY — current key (from Affect or the manual setting), a sorted
-   table of every MIDI note in it, quantising and scale-degree moves
+   table of every MIDI note in it, quantizing and scale-degree moves
    ===================================================================== */
 const H = { root:9, scale:'dorian', name:'', notes:[] };
 
@@ -977,14 +977,14 @@ const degreeShift = (m,n) => H.notes[clamp(nearestIdx(m)+n,0,H.notes.length-1)];
 function fold(m, lo, hi){ let g=0; while(m<lo && g++<10) m+=12; while(m>hi && g++<20) m-=12; return clamp(m,lo-11,hi+11); }
 
 /* ---------------------------------------------------------------------
-   affectKey — picks key + mode from the frame's dominant colour
+   affectKey — picks key + mode from the frame's dominant color
    (area weighted by saturation); low saturation gives the neutral key
    --------------------------------------------------------------------- */
 function affectKey(){
   let best=-1, bw=-1;
   for(let k=0;k<K;k++){ const wgt=A.area[k]*(0.15+A.sat[k]); if(wgt>bw){bw=wgt; best=k;} }
   let chosen=AFFECT_NEUTRAL;
-  // a strongly coloured smaller area can still set the mood if the biggest colour is grey
+  // a strongly colored smaller area can still set the mood if the biggest color is gray
   let sk=best; if(A.sat[best]<0.2){ let s2=-1; for(let k=0;k<K;k++) if(A.area[k]>0.06 && A.sat[k]>=0.25 && A.area[k]*A.sat[k]>s2){s2=A.area[k]*A.sat[k]; sk=k;} }
   if(A.sat[sk]>=0.2){
     let bd=1e9; for(const a of AFFECT){ let d=Math.abs(A.hue[sk]-a.h); d=Math.min(d,360-d); if(d<bd){bd=d; chosen=a;} }
@@ -1094,7 +1094,7 @@ function envelope(p, t, dur, peak, a, d, s, r){
 /* ---------------------------------------------------------------------
    playNote — one scheduled note. timbre picks the recipe; bright (0..1,
    from the outlines under the note) opens the filter / FM index; pan
-   comes from where the colour sits in the picture
+   comes from where the color sits in the picture
    --------------------------------------------------------------------- */
 function playNote(timbre, midi, t, dur, vel, bright, pan){
   if(!S.ctx || S.active>=TUNING.MAX_NOTE_NODES) return false;
@@ -1176,7 +1176,7 @@ function drawnVoice(i){
 
 /* ---------------------------------------------------------------------
    updateDrawn — glides a drawn voice to the pitch/level under the scan
-   line; gain 0 when its colour is missing
+   line; gain 0 when its color is missing
    --------------------------------------------------------------------- */
 function updateDrawn(i, freq, gain, bright, pan, t){
   if(!S.ctx) return;
@@ -1194,8 +1194,8 @@ function updateDrawn(i, freq, gain, bright, pan, t){
    PICTURE SETUP — a new picture sets up its own music, so it doesn't play
    with the last one's. Worked out from the picture alone (nothing random):
      how busy it is, and in a video how much moves   tempo and note values
-     how many different colours it has               how many voices
-     what each colour is like                        that voice's job: the
+     how many different colors it has               how many voices
+     what each color is like                        that voice's job: the
         most striking leads, the darkest of the rest is the bass, the
         largest the pad, then bells and a second line
      how wide its shapes are                         an instrument that
@@ -1208,7 +1208,7 @@ const SETUP={want:false, second:0, sig:''};
 
 /* ---------------------------------------------------------------------
    oklab — r,g,b in 0..1 → [L,a,b], where distance is how different two
-   colours look
+   colors look
    --------------------------------------------------------------------- */
 function oklab(r,g,b){
   const f=c=>c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4), R=f(r), G=f(g), B=f(b);
@@ -1218,9 +1218,9 @@ function oklab(r,g,b){
 
 /* ---------------------------------------------------------------------
    measurePicture — what the setup goes by, from the analysis just made.
-   Colours: each voice's picked colour, with those that look alike joined
+   Colors: each voice's picked color, with those that look alike joined
    to the larger one (and one too small to count, to the one nearest it),
-   and for each that is left its share, how striking it is (colourfulness ×
+   and for each that is left its share, how striking it is (colorfulness ×
    √share), how many separate shapes it makes and how wide a shape
    typically is (share of the picture). Whole picture: busy, contrast,
    vivid, motion, 0..1. blank: nothing to go on (black, one flat tone)
@@ -1228,10 +1228,10 @@ function oklab(r,g,b){
 function measurePicture(){
   const w=A.w, h=A.h, n=w*h, c=A.centers, T=TUNING;
   const lab=[...Array(K)].map((_,k)=>oklab(c[k*3],c[k*3+1],c[k*3+2])), dist=(a,b)=>Math.hypot(lab[a][0]-lab[b][0],lab[a][1]-lab[b][1],lab[a][2]-lab[b][2]);
-  // every pixel's nearest colour, whatever voice is off or joined just now
+  // every pixel's nearest color, whatever voice is off or joined just now
   const near=new Uint8Array(n), cnt=new Array(K).fill(0);
   for(let i=0;i<n;i++){ let b=0, bd=1e9; for(let k=0;k<K;k++){ const x=A.r[i]-c[k*3], y=A.g[i]-c[k*3+1], z=A.b[i]-c[k*3+2], d=x*x+y*y+z*z; if(d<bd){bd=d;b=k;} } near[i]=b; cnt[b]++; }
-  // like colours together, the closest pair first
+  // like colors together, the closest pair first
   const join=[...Array(K).keys()], alive=join.filter(k=>cnt[k]>0), share=k=>cnt[k]/n;
   const into=(a,b)=>{ cnt[b]+=cnt[a]; cnt[a]=0; for(let k=0;k<K;k++) if(join[k]===a) join[k]=b; alive.splice(alive.indexOf(a),1); };
   for(;;){
@@ -1254,24 +1254,24 @@ function measurePicture(){
   let sl=0, sl2=0, chroma=0, edges=0, top=0;
   for(let i=0;i<n;i++){ const l=A.lum[i]; sl+=l; sl2+=l*l; top=Math.max(top,l); chroma+=Math.max(A.r[i],A.g[i],A.b[i])-Math.min(A.r[i],A.g[i],A.b[i]); if(A.edge[i]>T.SETUP_EDGE) edges++; }
   const sd=Math.sqrt(Math.max(0,sl2/n-(sl/n)*(sl/n))), total=shapes.reduce((a,b)=>a+b,0);
-  const colours=alive.map(k=>({k, share:share(k), light:lab[k][0], strike:(Math.hypot(lab[k][1],lab[k][2])+0.01)*Math.sqrt(share(k)), shapes:shapes[k], wide:w1[k]?w2[k]/w1[k]/w:0}));
-  return {join, colours, blank: top<0.1 || (sd<0.012 && colours.length<2),
+  const colors=alive.map(k=>({k, share:share(k), light:lab[k][0], strike:(Math.hypot(lab[k][1],lab[k][2])+0.01)*Math.sqrt(share(k)), shapes:shapes[k], wide:w1[k]?w2[k]/w1[k]/w:0}));
+  return {join, colors, blank: top<0.1 || (sd<0.012 && colors.length<2),
     busy:clamp(0.65*clamp(edges/n/T.SETUP_EDGE_FULL,0,1)+0.35*clamp(total/T.SETUP_SHAPES_FULL,0,1),0,1),
     contrast:clamp(sd/0.25,0,1), vivid:clamp(chroma/n/0.45,0,1), motion: SRC.kind==='video' ? clamp(A.motion/T.SETUP_MOTION_FULL,0,1) : 0};
 }
 
 /* ---------------------------------------------------------------------
    planMusic — the measurements turned into settings: tempo, how many bars
-   the line takes to cross, and a job for each colour. Registers are kept
+   the line takes to cross, and a job for each color. Registers are kept
    apart by job, bass low to bells high. Returns {bpm, sweep, voices: one
-   per colour or null, words: a line for the source panel}
+   per color or null, words: a line for the source panel}
    --------------------------------------------------------------------- */
 function planMusic(m){
   const T=TUNING, e=clamp(0.72*m.busy+0.13*m.vivid+0.15*m.contrast*m.busy+0.55*m.motion,0,1);
   const bpm=Math.round((T.SETUP_BPM[0]+(T.SETUP_BPM[1]-T.SETUP_BPM[0])*e)/2)*2;
-  const total=m.colours.reduce((a,c)=>a+c.shapes,0), sweep = total>30 || e<0.12 ? 4 : 2, beats=4*sweep;
+  const total=m.colors.reduce((a,c)=>a+c.shapes,0), sweep = total>30 || e<0.12 ? 4 : 2, beats=4*sweep;
   // who does what
-  const left=[...m.colours], take=f=>left.length?left.splice(left.reduce((b,_,i)=>f(left[i])>f(left[b])?i:b,0),1)[0]:null;
+  const left=[...m.colors], take=f=>left.length?left.splice(left.reduce((b,_,i)=>f(left[i])>f(left[b])?i:b,0),1)[0]:null;
   const jobs=[['lead',take(c=>c.strike)],['bass',take(c=>-c.light)],['pad',take(c=>c.share)],['bells',take(c=>c.strike)],['second',take(c=>c.strike)]];
   const voices=new Array(K).fill(null), used=new Set();
   // the first instrument on the list nobody has yet
@@ -1290,14 +1290,14 @@ function planMusic(m){
     v.job=job; voices[c.k]=v;
   }
   for(let k=0;k<K;k++) if(!voices[k]){ voices[k]=voiceDef('sine',57,76,'1/4',0.6,1); voices[k].on=false; voices[k].joins=m.join[k]!==k?m.join[k]:-1; }
-  const n=m.colours.length;
+  const n=m.colors.length;
   return {bpm, sweep, voices, short:`${bpm} bpm, ${n} voice${n>1?'s':''}`,
-    words:`From this picture: ${bpm} bpm, ${sweep} bars a sweep, ${n} voice${n>1?'s':''}. `+m.colours.map(c=>c.k).sort().map(k=>`${k+1} ${voices[k].job}${voices[k].mode==='walk'?', walking':''} ${voices[k].timbre===voices[k].job?'':`(${voices[k].timbre})`}`.trim()).join(' · ')+'.'};
+    words:`From this picture: ${bpm} bpm, ${sweep} bars a sweep, ${n} voice${n>1?'s':''}. `+m.colors.map(c=>c.k).sort().map(k=>`${k+1} ${voices[k].job}${voices[k].mode==='walk'?', walking':''} ${voices[k].timbre===voices[k].job?'':`(${voices[k].timbre})`}`.trim()).join(' · ')+'.'};
 }
 
 /* ---------------------------------------------------------------------
    settingsSig — the musical settings as text, to tell whether anything was
-   changed by hand since a setup (a voice's hue slider follows its colour
+   changed by hand since a setup (a voice's hue slider follows its color
    by itself, so an unset hue is left out)
    --------------------------------------------------------------------- */
 const settingsSig = () => JSON.stringify([state.clock,state.harmony,state.style,state.feel,state.voices.map(v=>({...v,hue:v.hueSet?v.hue:0}))]);
@@ -1351,7 +1351,7 @@ function pictureOpened(){
   if(SRC.kind==='paper'){
     const d=defaultState(); state.clock=d.clock; state.harmony=d.harmony; state.style=d.style; state.feel=d.feel; state.voices=d.voices;
     for(let k=0;k<K;k++) recolorStrokes(k); syncUI();
-  } else { state.voices.forEach(v=>{ v.hueSet=false; v.shade='colour'; v.hueWidth=180; }); SETUP.want=true; }
+  } else { state.voices.forEach(v=>{ v.hueSet=false; v.shade='color'; v.hueWidth=180; }); SETUP.want=true; }
 }
 
 /* ---------------------------------------------------------------------
@@ -1361,7 +1361,7 @@ function pictureOpened(){
 function setupNow(){
   if(SRC.kind==='paper'){ toast('Paper has no picture to go by: draw on it'); return; }
   offerUndo('Undo set up');
-  state.voices.forEach(v=>{ v.on=true; v.joins=-1; v.hueSet=false; v.shade='colour'; v.hueWidth=180; });
+  state.voices.forEach(v=>{ v.on=true; v.joins=-1; v.hueSet=false; v.shade='color'; v.hueWidth=180; });
   A.fresh=true; SETUP.second=0; SETUP.want=true;
 }
 
@@ -1381,7 +1381,7 @@ const tickDur = () => 240/C.bpm/TUNING.TICKS_PER_BAR;
 
 /* ---------------------------------------------------------------------
    feelShift / feelLen — the "feel → playing" set: warmth → register
-   (warm lower, cool higher), colourfulness → note length
+   (warm lower, cool higher), colorfulness → note length
    --------------------------------------------------------------------- */
 const feelShift = () => state.feel.on ? clamp(-A.feel.warm*16, -7, 7) : 0;
 const feelLen = () => state.feel.on ? clamp(0.6 + A.feel.colorful*1.4, 0.6, 1.5) : 1;
@@ -1412,7 +1412,7 @@ function logNote(t, dur, k, m){
 
 /* ---------------------------------------------------------------------
    pitchFor — maps a height in the picture (0 top … 1 bottom) into the
-   voice's range, adds the feel shift, quantises to the key
+   voice's range, adds the feel shift, quantizes to the key
    --------------------------------------------------------------------- */
 function pitchFor(v, cy, inKey=true){
   const m = v.low + (1-cy)*(v.high-v.low) + feelShift();
@@ -1488,7 +1488,7 @@ function processTick(tick, t){
 
 /* ---------------------------------------------------------------------
    onBar — once per bar: tempo from brightness (feel), key from Affect
-   (held one bar), leader = most striking colour, roles per style, and
+   (held one bar), leader = most striking color, roles per style, and
    the Glass hold/note value on bar lines aligned to the hold length
    --------------------------------------------------------------------- */
 function onBar(bar, t){
@@ -1496,10 +1496,10 @@ function onBar(bar, t){
   const base=state.clock.bpm;
   C.bpm = state.feel.on ? base*(0.85+0.3*clamp(A.feel.bright,0,1)) : base;
   if(state.harmony.affect){ const a=affectKey(); setKey(a.root, a.scale, a.name); C.affectName=a.name;
-    C.affectCol = (a.neutral || a.k<0) ? '' : A.disp[a.k]; }   // swatch colour, held for the bar like the key
+    C.affectCol = (a.neutral || a.k<0) ? '' : A.disp[a.k]; }   // swatch color, held for the bar like the key
   else { setKey(state.harmony.root, state.harmony.scale, ''); C.affectName=''; C.affectCol=''; }
 
-  // leader: most striking present colour among voices that are on
+  // leader: most striking present color among voices that are on
   let lead=-1, best=-1;
   for(let k=0;k<K;k++){ if(!state.voices[k].on || A.area[k]<minArea()) continue;
     const s=Math.sqrt(A.area[k])*(0.25+A.sat[k])*(0.6+A.edgeK[k]*2); if(s>best){best=s; lead=k;} }
@@ -1616,7 +1616,7 @@ function strike(i, slot, r, midi, steps, dur, step, ts, pos, N){
 
 /* ---------------------------------------------------------------------
    shapeVoice — note mode with Hold on: the picture's own rhythm. Each
-   shape of the voice's colour is one note, from where the line reaches it
+   shape of the voice's color is one note, from where the line reaches it
    to where it leaves it (shapeExtent), starting on the voice's next step.
    A shape that came and went between two steps still sounds, for its own
    width. A new shape takes over from the oldest one sounding when the
@@ -1656,7 +1656,7 @@ function shapeVoice(i, runs, prev, step, ts, pos, N, sd){
 }
 
 /* ---------------------------------------------------------------------
-   walkVoice — walk mode, for a colour that is one broad field: the voice
+   walkVoice — walk mode, for a color that is one broad field: the voice
    goes up and down the key inside its largest shape, a third at a time, from
    the shape's bottom edge to its top (at least a fifth), one note a step.
    So a tall field is a wide figure and a low band a small one down
@@ -1678,7 +1678,7 @@ function walkVoice(i, runs, step, ts, pos, N, sd){
 }
 
 /* ---------------------------------------------------------------------
-   noteVoice — note mode without Hold (and paper): each run of the voice's colour is a note
+   noteVoice — note mode without Hold (and paper): each run of the voice's color is a note
    (height → pitch, run length → loudness, outlines → brightness). A
    note sounds when a shape begins under the line, or on the voice's
    rate grid while the shape continues; its length follows how far the
@@ -1716,7 +1716,7 @@ function noteVoice(i, runs, prev, step, ts, pos, N, bw, sd){
 
 /* ---------------------------------------------------------------------
    drawnStep — drawn (Oramics) mode: one continuous tone following the
-   largest run of the colour; free pitch or in key per the harmony panel
+   largest run of the color; free pitch or in key per the harmony panel
    --------------------------------------------------------------------- */
 function drawnStep(i, runs, ts, pos, N, step){
   const v=state.voices[i], r=runs[0];
@@ -1732,7 +1732,7 @@ function drawnStep(i, runs, ts, pos, N, step){
 /* ---------------------------------------------------------------------
    canonFollow — canon: follower j replays the leader's notes from
    (j+1)×delay earlier, moved up (j+1)×interval scale degrees and folded
-   into its own range; silent where its own colour is missing
+   into its own range; silent where its own color is missing
    --------------------------------------------------------------------- */
 function canonFollow(i, j, step, ts, runs){
   if((SRC.kind==='trains' ? A.area[i]<minArea() : !runs.length) || !heard(i)) return;
@@ -1753,9 +1753,9 @@ function canonFollow(i, j, step, ts, runs){
 
 /* ---------------------------------------------------------------------
    onGlassTick — Glass: arpeggio voices cycle the triad (seventh when the
-   picture is colourful) on the leader's last note, in 1/8, 8th-triplets
+   picture is colorful) on the leader's last note, in 1/8, 8th-triplets
    or 1/16 as chosen at the bar line; the window sits around the height
-   of the voice's own colour, loudness from how much of it there is
+   of the voice's own color, loudness from how much of it there is
    --------------------------------------------------------------------- */
 function onGlassTick(tick, t){
   const col=C.lastCol; if(!col) return;
@@ -1805,7 +1805,7 @@ const dctx = demo.getContext('2d');
 
 /* ---------------------------------------------------------------------
    drawDemo — a generated picture so Oramic plays with no files: drifting
-   colour fields with a line running through them. Colours drift slowly so
+   color fields with a line running through them. Colors drift slowly so
    the Affect key changes over minutes
    --------------------------------------------------------------------- */
 function drawDemo(t){
@@ -1827,7 +1827,7 @@ function drawDemo(t){
    DEMOS — the demo scenes there are; a session saved on one that has been
    taken out (orbits, night grid) opens on the first
    setSourceDemo / setSourceFile — switch the picture. A new pick resets
-   the colours and switches every voice back on (picture colours rule)
+   the colors and switches every voice back on (picture colors rule)
    --------------------------------------------------------------------- */
 const DEMOS=['fields'];
 function newPick(){ A.fresh=true; state.voices.forEach(v=>{ v.on=true; v.job=''; }); syncUI(); }
@@ -1927,7 +1927,7 @@ function showFileInMenu(name){
 /* ---------------------------------------------------------------------
    showCurrentSource — puts the Picture menu back on what is playing
    (a demo, paper or the loaded file). Used when the file picker is
-   cancelled or a chosen file can't be read. pickingFile is true while
+   canceled or a chosen file can't be read. pickingFile is true while
    the picker is open, so the menu keeps showing "Your image or video…"
    --------------------------------------------------------------------- */
 let pickingFile=false;
@@ -1946,17 +1946,17 @@ function showCurrentSource(){
    at any moment it is either standing at one or the right share of the way
    along the track between two (the same method as Oramic's SubwaySource).
    The map is drawn with Manhattan upright: faint tracks, a small square
-   for each station, a glowing dot in its line's colour for each train.
+   for each station, a glowing dot in its line's color for each train.
    A train standing at a station is drawn larger, and plays longer and
    louder. Each voice is a family of lines; height on the map is pitch.
    Works wherever the page may reach the MTA (antfugue.com, a local copy);
    a claude.ai page may not, and says so.
-   Stations and tracks: MTA open data (data.ny.gov), in metres east and
+   Stations and tracks: MTA open data (data.ny.gov), in meters east and
    north of 40.73 N, 73.94 W. Staten Island is left out.
    ===================================================================== */
 const TRAIN_FEEDS = ['','-ace','-bdfm','-g','-jz','-l','-nqrw'];
 const TRAIN_URL = 'https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/nyct%2Fgtfs';
-// One voice per family of lines: its lines, its colour (the voice's), its name in the panels
+// One voice per family of lines: its lines, its color (the voice's), its name in the panels
 const TRAIN_FAMILY = [
   {lines:['A','C','E'],             col:'#3f74ff', name:'A C E'},
   {lines:['4','5','6','G'],         col:'#17a84f', name:'4 5 6 G'},
@@ -1964,7 +1964,7 @@ const TRAIN_FAMILY = [
   {lines:['B','D','F','M','J','Z'], col:'#ff7425', name:'BDFM JZ'},
   {lines:['N','Q','R','W','L','GS','FS','H'], col:'#ffd21f', name:'NQRW L S'}
 ];
-// Lines whose own colour differs from their family's
+// Lines whose own color differs from their family's
 const TRAIN_OWN = {'7':'#c25ac0', G:'#7ed957', J:'#b5824a', Z:'#b5824a', L:'#b4b9bf', GS:'#b4b9bf', FS:'#b4b9bf', H:'#b4b9bf'};
 const TRAIN_VOICE={}, TRAIN_COL={};
 TRAIN_FAMILY.forEach((f,k)=>f.lines.forEach(l=>{ TRAIN_VOICE[l]=k; TRAIN_COL[l]=TRAIN_OWN[l]||f.col; }));
@@ -2172,7 +2172,7 @@ function trainPath(line, a, b){
   TR.paths.set(key,r); return r;
 }
 
-/* trackPoint — the point `s` metres along a piece of track */
+/* trackPoint — the point `s` meters along a piece of track */
 function trackPoint(tk, s){
   const {p,at}=tk, n=at.length-1; if(s<=0) return p[0]; if(s>=at[n]) return p[n];
   let lo=0, hi=n; while(hi-lo>1){ const m=(lo+hi)>>1; if(at[m]<=s) lo=m; else hi=m; }
@@ -2229,7 +2229,7 @@ function placeTrain(t, now, dt){
 /* ---------------------------------------------------------------------
    fitTrains — the map's window: turned TRAIN_ROT degrees so Manhattan
    stands upright, and fitted round every station, or Manhattan's (kept at
-   least TRAIN_MIN_ASPECT wide for its height, so neighbours show beside
+   least TRAIN_MIN_ASPECT wide for its height, so neighbors show beside
    it). Then paints the still part once: tracks and stations
    --------------------------------------------------------------------- */
 function trainUV(x,y){ const F=TR.F; return [((x*F.c-y*F.s)-F.x)/F.w+0.5, 0.5-((x*F.s+y*F.c)-F.y)/F.h]; }
@@ -2252,7 +2252,7 @@ function fitTrains(){
   if(SRC.kind==='trains'){ SRC.w=W; SRC.h=Hh; clearSlots(); }
 }
 
-/* trainSprite — a glowing dot in a colour, drawn once and stamped for every train of it */
+/* trainSprite — a glowing dot in a color, drawn once and stamped for every train of it */
 function trainSprite(col){
   if(TR.sprites[col]) return TR.sprites[col];
   const c=document.createElement('canvas'), n=96; c.width=c.height=n; const g=c.getContext('2d'), gr=g.createRadialGradient(n/2,n/2,0,n/2,n/2,n/2);
@@ -2295,14 +2295,14 @@ function trainsFrame(now){
 }
 
 /* ---------------------------------------------------------------------
-   analyseTrains — the analysis for the train map. Which colour a dot is
-   needn't be guessed from pixels: each voice's colour is its lines', and
+   analyzeTrains — the analysis for the train map. Which color a dot is
+   needn't be guessed from pixels: each voice's color is its lines', and
    what it covers is the area its dots are drawn at (a standing train more),
    smoothed over TRAIN_KEY_S so the Affect key doesn't flicker. Feel: the
    more trains, the brighter the map, so rush hour is faster than 3 a.m.
    --------------------------------------------------------------------- */
-function analyseTrains(){
-  analyseResize(SRC.w, SRC.h);
+function analyzeTrains(){
+  analyzeResize(SRC.w, SRC.h);
   if(A.fresh || A.repin){
     A.fresh=A.repin=false; A.lab.fill(NONE); A.edge.fill(0); A.ovCtx.clearRect(0,0,A.ov.width,A.ov.height);
     TRAIN_FAMILY.forEach((f,k)=>{ const c=hexRgb(f.col), hv=rgb2hsv(c[0],c[1],c[2]); A.centers.set(c,k*3); A.disp[k]=displayColor(c[0],c[1],c[2]); A.hue[k]=hv[0]; A.sat[k]=hv[1]; A.val[k]=hv[2]; A.edgeK[k]=0.2; });
@@ -2454,7 +2454,7 @@ function tapTrain(e){
 /* =====================================================================
    NOTE STAFF — the notes the voices play, as notation over the picture:
    treble, bass or grand staff (auto picks), key signature from the key
-   playing, heads in their voices' colours, the last bars scrolling left.
+   playing, heads in their voices' colors, the last bars scrolling left.
    Clefs and accidentals are Bravura glyphs (SMuFL; a five-glyph subset
    inlined below, © Steinberg Media Technologies, SIL Open Font License)
    ===================================================================== */
@@ -2497,7 +2497,7 @@ function keySigFor(root, scale){
 
 /* ---------------------------------------------------------------------
    spell — writes a MIDI note in a key signature: a note of the key with
-   no accidental; otherwise a natural cancelling the signature, then a
+   no accidental; otherwise a natural canceling the signature, then a
    sharp in a sharp key (or C) or a flat in a flat one; E♯ B♯ F♭ C♭ last.
    Returns its staff step (C4 = 28), accidental and whether it is shown
    --------------------------------------------------------------------- */
@@ -2533,7 +2533,7 @@ function chooseClef(steps, had){
 /* ---------------------------------------------------------------------
    drawStaff — the staff band along the bottom of the picture rect R:
    the notes sent over the last bars (seconds when stopped) as heads in
-   their voices' colours with held lines, ledger lines, 8va/8vb past
+   their voices' colors with held lines, ledger lines, 8va/8vb past
    STAFF_LEDGERS, accidentals, bar lines from the clock, a "now" line,
    and the pen's ghost note as a hollow head at now
    --------------------------------------------------------------------- */
@@ -2621,7 +2621,7 @@ function drawStaff(g, R){
    picked from the last picture's brightness, or chosen); the pen draws
    strokes (kept as vectors) on paper or, with "draw on picture", over any
    picture. Every voice reads the strokes as part of the picture. On paper
-   the five voices take the five pen colours and the ground plays nothing
+   the five voices take the five pen colors and the ground plays nothing
    ===================================================================== */
 const P = { paper:document.createElement('canvas'), faded:document.createElement('canvas'), lastL:0.3,
   comp:document.createElement('canvas'), drawing:null, undo:[], dirty:true, hover:null };
@@ -2672,8 +2672,8 @@ function setSourcePaper(){
   P.paper.width=TUNING.PAPER_W; P.paper.height=Math.round(TUNING.PAPER_W*asp);
   drawPaperGround();
   SRC.kind='paper'; SRC.el=P.paper; SRC.w=P.paper.width; SRC.h=P.paper.height; SRC.scene='paper';
-  for(let k=0;k<K;k++) recolorStrokes(k);   // strokes in each voice's pen colour (set hues included)
-  $('srcSel').value='paper'; $('srcNote').textContent='Draw on the picture with the pen (under Draw). Each pen colour is a voice.';
+  for(let k=0;k<K;k++) recolorStrokes(k);   // strokes in each voice's pen color (set hues included)
+  $('srcSel').value='paper'; $('srcNote').textContent='Draw on the picture with the pen (under Draw). Each pen color is a voice.';
   newPick();
 }
 
@@ -2683,8 +2683,8 @@ function setSourcePaper(){
 const penShown = () => SRC.kind==='paper' || (state.pen.onPicture && SRC.kind!=='trains');
 
 /* ---------------------------------------------------------------------
-   penColor — the pen's colour: on paper the voice's pen colour, else the
-   colour the picture gave that voice (so the stroke reads as that voice)
+   penColor — the pen's color: on paper the voice's pen color, else the
+   color the picture gave that voice (so the stroke reads as that voice)
    --------------------------------------------------------------------- */
 function penColor(k){
   if(SRC.kind==='paper') return voicePenHex(k);
@@ -2694,7 +2694,7 @@ function penColor(k){
 
 /* ---------------------------------------------------------------------
    drawStrokes — every stroke onto a canvas context w × h: round caps and
-   joins, its width a share of the picture's width, its colour times its
+   joins, its width a share of the picture's width, its color times its
    brightness
    --------------------------------------------------------------------- */
 function drawStrokes(g, w, h){
@@ -2712,7 +2712,7 @@ function drawStrokes(g, w, h){
 }
 
 /* ---------------------------------------------------------------------
-   currentPicture — what is analysed and shown: the source, or, while the
+   currentPicture — what is analyzed and shown: the source, or, while the
    pen is there and there are strokes (always on paper), the source with
    the strokes drawn over it (composed at most COMPOSE_MAX_W wide)
    --------------------------------------------------------------------- */
@@ -2798,7 +2798,7 @@ function penMove(e){
 function penUp(){ P.drawing=null; }
 
 /* ---------------------------------------------------------------------
-   updatePens — the pen panel: swatch colours, which is chosen, the
+   updatePens — the pen panel: swatch colors, which is chosen, the
    stroke count, and the stage's drawing cursor
    --------------------------------------------------------------------- */
 function updatePens(){
@@ -2855,7 +2855,7 @@ const clearRect=()=>CLEAR;
 /* ---------------------------------------------------------------------
    targetRect / easeFrame / fitRect — where the picture sits (device px):
    all of it inside the clear part, or with "Fill the window" covering the
-   window, centred on the clear part as far as it can be. easeFrame moves
+   window, centered on the clear part as far as it can be. easeFrame moves
    it there with the half-life FRAME_EASE; fitRect is where it is now
    --------------------------------------------------------------------- */
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -2897,7 +2897,7 @@ function drawAmbient(g, R){
 
 /* ---------------------------------------------------------------------
    easeAccent — the page's one accent (--acc, and the scan line) follows
-   the colour of the voice the picture leads with, lightened until dark
+   the color of the voice the picture leads with, lightened until dark
    text on it reads. Ivory until there is one
    --------------------------------------------------------------------- */
 const ACC={rgb:[236,238,240], shown:''};
@@ -2952,7 +2952,7 @@ function frame(now){
   if(SRC.kind==='demo') drawDemo(now/1000);
   if(SRC.kind==='trains') trainsFrame(now);
   PIC = currentPicture();
-  if(PIC && now-lastAn >= 1000/(isTouch ? TUNING.ANALYSIS_FPS_TOUCH : TUNING.ANALYSIS_FPS)){ lastAn=now; analyse(PIC, SRC.w, SRC.h); }
+  if(PIC && now-lastAn >= 1000/(isTouch ? TUNING.ANALYSIS_FPS_TOUCH : TUNING.ANALYSIS_FPS)){ lastAn=now; analyze(PIC, SRC.w, SRC.h); }
   draw();
   const at=S.ctx?S.ctx.currentTime:0;
   let sounding=0; for(const [s,e] of C.noteSpans) if(at>=s && at<e) sounding++;
@@ -3105,7 +3105,7 @@ function updateReadouts(){
   for(let i=0;i<K;i++){
     const r=C.roles[i], lead=C.leader===i && state.style.kind!=='none';
     const vj=state.voices[i];
-    const label = !vj.on ? (vj.joins>=0 ? `one colour with voice ${vj.joins+1}` : 'off') : A.area[i]<minArea() ? (SRC.kind==='trains'?'no trains':'colour missing') : lead ? 'leads' : r==='arp' ? 'arpeggio' : r==='rest' ? 'resting' : r[0]==='f' ? `follows ${+r.slice(1)+1}` : SRC.kind==='trains' ? `${TR.count[i]} trains` : vj.job ? `${vj.job} ${Math.round(A.area[i]*100)}%` : `${Math.round(A.area[i]*100)}% of frame`;
+    const label = !vj.on ? (vj.joins>=0 ? `one color with voice ${vj.joins+1}` : 'off') : A.area[i]<minArea() ? (SRC.kind==='trains'?'no trains':'color missing') : lead ? 'leads' : r==='arp' ? 'arpeggio' : r==='rest' ? 'resting' : r[0]==='f' ? `follows ${+r.slice(1)+1}` : SRC.kind==='trains' ? `${TR.count[i]} trains` : vj.job ? `${vj.job} ${Math.round(A.area[i]*100)}%` : `${Math.round(A.area[i]*100)}% of frame`;
     const el=$('role'+i); if(el.textContent!==label) el.textContent=label;
     const hx=$('hex'+i), c=A.centers, h2=v=>Math.round(clamp(v,0,1)*255).toString(16).padStart(2,'0');
     const ht=SRC.kind==='trains' ? `Plays the ${TRAIN_FAMILY[i].name}` : `Listens for #${h2(c[i*3])}${h2(c[i*3+1])}${h2(c[i*3+2])}`; if(hx.textContent!==ht) hx.textContent=ht;
@@ -3117,14 +3117,14 @@ function updateReadouts(){
     $('hTR').innerHTML=`<b>${STYLE_NAMES[state.style.kind]}</b><br><span>lead</span> ${lc}`;
     $('hBL').innerHTML=`<b>${C.playing?bar+'.'+beat:'stopped'}</b> <span>bar</span><br>${Math.round(C.bpm)} <span>bpm ·</span> ${notes} <span>notes</span>`;
     const mt=(n,v)=>`<span>${n}</span> <span class="meter"><i style="width:${Math.round(clamp(v,0,1)*100)}%"></i></span>`;
-    $('hBR').innerHTML=`${mt('warmth',0.5+A.feel.warm)}<br>${mt('brightness',A.feel.bright)}<br>${mt('colourfulness',A.feel.colorful)}`;
+    $('hBR').innerHTML=`${mt('warmth',0.5+A.feel.warm)}<br>${mt('brightness',A.feel.bright)}<br>${mt('colorfulness',A.feel.colorful)}`;
   }
 }
 
 /* ---------------------------------------------------------------------
-   swatchColor — the colour a voice's swatch shows: its picture colour as
+   swatchColor — the color a voice's swatch shows: its picture color as
    read on the dark panels (A.disp, lifted toward white), except a voice
-   with a Shade, which shows that shade itself — black, grey or white —
+   with a Shade, which shows that shade itself — black, gray or white —
    even on a picture where it listens for the frame's darkest/brightest
    tones (with border, a light edge so black stays visible)
    --------------------------------------------------------------------- */
@@ -3136,11 +3136,11 @@ function swatchColor(k, border){
 }
 
 /* ---------------------------------------------------------------------
-   updateSwatches — paints each voice's picture colour; a voice whose hue
-   isn't set also has its Hue slider follow the picked colour's hue
+   updateSwatches — paints each voice's picture color; a voice whose hue
+   isn't set also has its Hue slider follow the picked color's hue
    --------------------------------------------------------------------- */
 function updateSwatches(){
-  // a voice whose hue isn't set shows its picked colour's hue on its Hue slider
+  // a voice whose hue isn't set shows its picked color's hue on its Hue slider
   for(let k=0;k<K;k++){ const v=state.voices[k]; if(v && !v.hueSet && A.disp[k]){ v.hue=Math.round(A.hue[k]);
     const el=document.querySelector(`[data-path="voices.${k}.hue"]`), o=document.querySelector(`[data-out="voices.${k}.hue"]`);
     if(el && document.activeElement!==el) el.value=String(v.hue); if(o) o.textContent=FMT.deg(v.hue); } }
@@ -3168,29 +3168,29 @@ function buildGUI(){
     rng('Tempo','clock.bpm',40,180,1,'bpm') + rng('Swing','clock.swing',0,0.5,0.01,'pct') + rng('Humanize','clock.humanize',0,1,0.01,'pct') +
     sel('Sweep','clock.barsPerSweep',[[1,'1 bar'],[2,'2 bars'],[4,'4 bars'],[8,'8 bars'],[16,'16 bars']],true) +
     `<div class="row">${tog('Affect','harmony.affect')}${tog('Feel → playing','feel.on')}${tog('Drawn in key','harmony.drawnInKey')}<button type="button" class="tog" id="allHold" aria-pressed="false">Width is note length</button></div>` +
-    `<p class="note">Affect: the frame's dominant colour sets key and mode each bar. Feel: warmth → register, brightness → tempo, colourfulness → note length. Width is note length (all voices): a shape is one note, as long as it is wide; off, it pulses at each voice's rate.</p>` +
+    `<p class="note">Affect: the frame's dominant color sets key and mode each bar. Feel: warmth → register, brightness → tempo, colorfulness → note length. Width is note length (all voices): a shape is one note, as long as it is wide; off, it pulses at each voice's rate.</p>` +
     sel('Root','harmony.root',NOTE_NAMES.map((n,i)=>[i,n]),true) + sel('Scale','harmony.scale',Object.keys(SCALES).map(s=>[s,s]));
   $('stylePb').innerHTML =
-    sel('Style','style.kind',[['none','Free — each voice reads its colour'],['canon','Canon'],['glass','Glass']]) +
+    sel('Style','style.kind',[['none','Free — each voice reads its color'],['canon','Canon'],['glass','Glass']]) +
     sel('Canon delay','style.canonDelay',[[1,'1 beat'],[2,'2 beats'],[4,'1 bar'],[8,'2 bars']],true) +
     sel('Interval','style.canonInterval',[[0,'unison'],[2,'third'],[3,'fourth'],[4,'fifth'],[7,'octave']],true) +
     sel('Glass hold','style.glassMaxHold',[[1,'up to 1 bar'],[2,'up to 2 bars'],[4,'up to 4 bars'],[8,'up to 8 bars']],true) +
-    `<p class="note">The most striking colour leads. Canon: more distinct colours → more followers; a follower rests where its colour is missing. Glass: the others arpeggio the leader's chord.</p>`;
+    `<p class="note">The most striking color leads. Canon: more distinct colors → more followers; a follower rests where its color is missing. Glass: the others arpeggio the leader's chord.</p>`;
   $('mixPb').innerHTML = rng('Master','mix.master',0,1,0.01,'pct') + rng('Reverb','mix.reverb',0,1,0.01,'pct');
   $('penPb').innerHTML =
     `<div class="row" id="onPicRow">${tog('Draw on picture','pen.onPicture')}<button type="button" class="btn" id="blankPaper">Blank paper</button></div>` +
     `<div id="groundRow">${sel('Ground','pen.ground',[['auto','auto — from the last picture'],['black','black'],['white','white'],['warm','warm paper'],['faded','last picture, faded']])}</div>` +
     `<div class="row"><button type="button" class="tog" id="toolPen" aria-pressed="true">Pen</button><button type="button" class="tog" id="toolEraser" aria-pressed="false">Eraser</button></div>` +
-    `<div class="pens" role="group" aria-label="Pen colour: which voice the stroke plays">${[...Array(K)].map((_,k)=>`<button type="button" class="pen" id="pen${k}" data-pen="${k}" aria-label="Voice ${k+1}'s colour" title="Voice ${k+1}"></button>`).join('')}</div>` +
+    `<div class="pens" role="group" aria-label="Pen color: which voice the stroke plays">${[...Array(K)].map((_,k)=>`<button type="button" class="pen" id="pen${k}" data-pen="${k}" aria-label="Voice ${k+1}'s color" title="Voice ${k+1}"></button>`).join('')}</div>` +
     rng('Width','pen.width',0.012,0.06,0.001,'n3') + rng('Brightness','pen.bright',0.5,1,0.01,'pct') +
     `<div class="row">${tog('Snap to notes','pen.snapNotes')}${tog('Snap to beats','pen.snapBeats')}</div>` +
     `<div class="row"><button class="btn" type="button" id="penUndo">Undo</button><button class="btn" type="button" id="penClear">Clear</button><span class="note" id="penCount" style="align-self:center"></span></div>` +
-    `<p class="note">Draw on the picture. Each colour is a voice: height is pitch, as for everything else it reads. Snap to notes keeps a line on the pen voice's notes; snap to beats starts a stroke on a scan step. On paper the ground plays nothing. Cmd/Ctrl-Z undoes.</p>`;
+    `<p class="note">Draw on the picture. Each color is a voice: height is pitch, as for everything else it reads. Snap to notes keeps a line on the pen voice's notes; snap to beats starts a stroke on a scan step. On paper the ground plays nothing. Cmd/Ctrl-Z undoes.</p>`;
   $('staffPb').innerHTML =
     `<div class="row">${tog('Show staff','view.staff')}</div>` +
     sel('Clef','staff.clef',[['auto','auto'],['grand','grand staff'],['treble','treble'],['bass','bass']]) +
     sel('History','staff.bars',[[1,'1 bar'],[2,'2 bars'],[4,'4 bars'],[8,'8 bars']],true) +
-    `<p class="note">The notes the voices play, heads in their colours, scrolling left. Auto clef: treble or bass while everything fits one, else the grand staff (K).</p>`;
+    `<p class="note">The notes the voices play, heads in their colors, scrolling left. Auto clef: treble or bass while everything fits one, else the grand staff (K).</p>`;
   let vh='';
   for(let i=0;i<K;i++){
     vh+=`<div class="voice" id="voice${i}">
@@ -3202,13 +3202,13 @@ function buildGUI(){
         <select data-path="voices.${i}.rate" aria-label="Voice ${i+1} rate">${Object.keys(RATES).map(r=>`<option>${r}</option>`).join('')}</select>
       </div>
       ${rng('Low','voices.'+i+'.low',24,96,1,'midi')}${rng('High','voices.'+i+'.high',30,108,1,'midi')}
-      ${rng('Level','voices.'+i+'.level',0,1,0.01,'pct')}<div class="huerow">${rng('Hue','voices.'+i+'.hue',0,359,1,'deg')}${tog('Set',`voices.${i}.hueSet`)}</div>${sel('Shade','voices.'+i+'.shade',[['colour','colour (hue above)'],['black','black'],['grey','grey'],['white','white']])}${rng('Hue width','voices.'+i+'.hueWidth',5,180,5,'hue')}${rng('Note length','voices.'+i+'.len',0.1,2,0.05,'pct')}
+      ${rng('Level','voices.'+i+'.level',0,1,0.01,'pct')}<div class="huerow">${rng('Hue','voices.'+i+'.hue',0,359,1,'deg')}${tog('Set',`voices.${i}.hueSet`)}</div>${sel('Shade','voices.'+i+'.shade',[['color','color (hue above)'],['black','black'],['gray','gray'],['white','white']])}${rng('Hue width','voices.'+i+'.hueWidth',5,180,5,'hue')}${rng('Note length','voices.'+i+'.len',0.1,2,0.05,'pct')}
       <div class="row">${tog('Hold: sustain while the shape runs',`voices.${i}.hold`)}${tog('Follows octave',`voices.${i}.followOct`)}</div>
       ${sel('Polyphony','voices.'+i+'.poly',[[1,'1'],[2,'2'],[3,'3'],[4,'4']],true)}
       </div>
     </div>`;
   }
-  $('voicesPb').innerHTML = vh + `<section class="panel"><button class="ph" type="button" aria-expanded="false">How voices play</button><div class="pb"><p class="note">Each voice plays one picture colour (darkest → voice 1). Height → pitch, size and how much it stands out → loudness, outlines → brightness, position → pan. Walk = the voice goes up and down inside its largest shape, bottom edge to top (for broad fields). Drawn = one gliding Oramics tone. Hue: Set fixes the voice's colour to the chosen hue, so it listens for that hue in the picture (on paper its pen draws in it); moving the slider sets it, Set off goes back to the picked colour. Shade: black, grey or white makes the voice listen for (and draw in) that shade instead of a hue; colour uses the hue. Hue width narrows which shades count as the voice's colour (all = every pixel nearest it). Solo: only soloed voices sound. Note length: 100% is the normal length; lower is staccato, higher overlaps (no effect on drawn voices). Voices keep off each other's notes: one that would double another moves to the nearest free one. Hold (notes mode): a shape sounds as one note for as long as it runs, so a flat line is a sustained tone instead of a note on every rate step; Note length doesn't apply to held notes; on a sloped line each note lasts only while the line stays at its height.</p></div></section>`;
+  $('voicesPb').innerHTML = vh + `<section class="panel"><button class="ph" type="button" aria-expanded="false">How voices play</button><div class="pb"><p class="note">Each voice plays one picture color (darkest → voice 1). Height → pitch, size and how much it stands out → loudness, outlines → brightness, position → pan. Walk = the voice goes up and down inside its largest shape, bottom edge to top (for broad fields). Drawn = one gliding Oramics tone. Hue: Set fixes the voice's color to the chosen hue, so it listens for that hue in the picture (on paper its pen draws in it); moving the slider sets it, Set off goes back to the picked color. Shade: black, gray or white makes the voice listen for (and draw in) that shade instead of a hue; color uses the hue. Hue width narrows which shades count as the voice's color (all = every pixel nearest it). Solo: only soloed voices sound. Note length: 100% is the normal length; lower is staccato, higher overlaps (no effect on drawn voices). Voices keep off each other's notes: one that would double another moves to the nearest free one. Hold (notes mode): a shape sounds as one note for as long as it runs, so a flat line is a sustained tone instead of a note on every rate step; Note length doesn't apply to held notes; on a sloped line each note lasts only while the line stays at its height.</p></div></section>`;
 }
 
 /* ---------------------------------------------------------------------
@@ -3314,7 +3314,7 @@ function syncUI(){
   document.querySelectorAll('output[data-out]').forEach(o=>{ o.textContent=FMT[o.dataset.fmt](getPath(o.dataset.out)); });
   for(let i=0;i<K;i++){ $('voice'+i).classList.toggle('off', !state.voices[i].on || !heard(i));
     const hr=$('voice'+i).querySelector('.huerow'); if(hr) hr.classList.toggle('dim', shadeLevel(state.voices[i])!=null); }
-  state.voices.forEach(v=>{ if(v.on) v.joins=-1; });       // switched on again, a voice has its own colour back
+  state.voices.forEach(v=>{ if(v.on) v.joins=-1; });       // switched on again, a voice has its own color back
   $('allHold').setAttribute('aria-pressed', state.voices.every(v=>v.hold)?'true':'false');
   updateSwatches(); applyMix(); updatePens();
   const tp=$('toolPen'), te=$('toolEraser'); if(tp){ tp.setAttribute('aria-pressed', state.pen.tool==='pen'?'true':'false'); te.setAttribute('aria-pressed', state.pen.tool==='eraser'?'true':'false'); }
@@ -3344,24 +3344,24 @@ function onControl(el){
 
 /* ---------------------------------------------------------------------
    voiceHueChanged — a voice's Hue slider or Set toggle moved. Turning Set
-   on starts from the colour the voice has now (no jump); moving the
+   on starts from the color the voice has now (no jump); moving the
    slider turns Set on. The palette is re-pinned on the next frame (Set
-   off: the colour drifts back to the picture's own, other voices keep
+   off: the color drifts back to the picture's own, other voices keep
    theirs; Re-pick starts all over), and on
-   paper the voice's existing strokes are recoloured so they keep playing
+   paper the voice's existing strokes are recolored so they keep playing
    --------------------------------------------------------------------- */
 function voiceHueChanged(k, what){
   const v=state.voices[k];
   if(what==='hueSet' && v.hueSet) v.hue=Math.round(A.hue[k]||0);
-  if(what==='hue'){ v.hueSet=true; if(v.shade && v.shade!=='colour') v.shade='colour'; }   // moving the hue means colour
+  if(what==='hue'){ v.hueSet=true; if(v.shade && v.shade!=='color') v.shade='color'; }   // moving the hue means color
   A.repin=true;
   recolorStrokes(k);
 }
 
 /* ---------------------------------------------------------------------
    voiceShadeChanged — a voice's Shade menu moved: re-pin the palette,
-   recolour its paper strokes, and on paper warn when the shade is the
-   ground's colour (those lines would be taken for paper and play nothing)
+   recolor its paper strokes, and on paper warn when the shade is the
+   ground's color (those lines would be taken for paper and play nothing)
    --------------------------------------------------------------------- */
 function voiceShadeChanged(k){
   const v=state.voices[k];
@@ -3373,8 +3373,8 @@ function voiceShadeChanged(k){
 }
 
 /* ---------------------------------------------------------------------
-   recolorStrokes — gives voice k's paper strokes its current pen colour
-   (only on paper, where the pen colours are fixed per voice)
+   recolorStrokes — gives voice k's paper strokes its current pen color
+   (only on paper, where the pen colors are fixed per voice)
    --------------------------------------------------------------------- */
 function recolorStrokes(k){
   if(SRC.kind!=='paper') return;
@@ -3408,7 +3408,7 @@ const settingsOf = () => JSON.parse(JSON.stringify({clock:state.clock, harmony:s
    paperBasis returns {lastL, faded?}: faded (a JPEG data URL, at most
    FADED_SAVE_W wide) only while the faded ground is chosen, to keep
    storage small. restorePaperBasis puts both back (the image loads
-   asynchronously, then the ground is repainted and colours re-picked)
+   asynchronously, then the ground is repainted and colors re-picked)
    --------------------------------------------------------------------- */
 function paperBasis(){
   const b={lastL:+P.lastL.toFixed(3)};
@@ -3559,7 +3559,7 @@ function bindEvents(){
   $('voicesPb').addEventListener('click', e=>{ const b=e.target.closest('[data-voice]'); if(b) pickVoice(+b.dataset.voice===UI.voice ? -1 : +b.dataset.voice); });
   bindGrip();
   $('blankPaper').onclick=()=>{ setSourcePaper(); pictureOpened(); };
-  $('repick').onclick=()=>{ if(SRC.kind==='trains'){ toast('Trains keep their lines’ colours'); return; } if(SETUP.sig && settingsSig()===SETUP.sig) setupNow(); else A.fresh=true; toast('Colours re-picked'); };
+  $('repick').onclick=()=>{ if(SRC.kind==='trains'){ toast('Trains keep their lines’ colors'); return; } if(SETUP.sig && settingsSig()===SETUP.sig) setupNow(); else A.fresh=true; toast('Colors re-picked'); };
   $('setupBtn').onclick=setupNow;
   $('allHold').onclick=()=>{ const on=!state.voices.every(v=>v.hold); state.voices.forEach(v=>v.hold=on); if(!on && C.playing) releaseLive(); clearSlots(); syncUI(); toast(on?'A shape’s width is its note’s length':'Shapes pulse at each voice’s rate'); };
   $('fileBtn').addEventListener('keydown', e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); e.stopPropagation(); $('fileIn').click(); } });
@@ -3609,7 +3609,7 @@ function bindEvents(){
   $('pSave').onclick=()=>{ const n=$('pName').value.trim(); if(!n){ toast('Give the preset a name'); return; }
     const u=lsGet(LS_PRE)||{}; u[n]=settingsOf(); if(lsSet(LS_PRE,u)){ refreshPresetList('u:'+n); $('pName').value=''; toast(`Saved ${n}`);} else toast('This browser is not allowing storage'); };
   // Reset all: two taps (the first arms it for 3 s), then every setting
-  // back to its default, the picture kept and its colours picked afresh;
+  // back to its default, the picture kept and its colors picked afresh;
   // Undo reset puts back what was there for 20 s
   let resetArmed=0;
   $('resetAll').onclick=()=>{
