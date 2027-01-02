@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Oramic Web</title>
-<meta name="claude:search" content="A browser instrument that plays pictures as music: a scan line reads an image, video, drawing or a live map of New York subway trains, and each color is a voice whose height is its pitch. Dark, glowing stage with panels for voices, harmony, style and presets. Also: image sonification, picture synthesizer, Oramics, graphic score player.">
+<meta name="claude:search" content="A browser instrument that plays pictures as music: a scan line reads an image, video or drawing, and each color is a voice whose height is its pitch. Dark, glowing stage with panels for voices, harmony, style and presets. Also: image sonification, picture synthesizer, Oramics, graphic score player.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&display=swap" rel="stylesheet">
@@ -411,6 +411,11 @@ const TUNING = {
   TRAIN_STALE_S: 900,    // …a position older than this (s) is a stuck or stored train, left out; 120–3600
   TRAIN_TAP_PX: 26,      // …how near a train a tap must land to follow it (CSS px); 12–44
 };
+// Live subway trains: true only in Eric's own copy on his Mac, false in any copy put online. The MTA's terms don't
+// allow a public page to send its visitors straight to the MTA's servers. Even when true, the trains only run from a
+// file opened on a computer (file:), so a page on a website never asks the MTA for anything.
+const LIVE_TRAINS = false;
+const trainsOn = LIVE_TRAINS && location.protocol==='file:';
 // Five pen colors for paper, one per voice (darkest first, like the picture's colors).
 const PEN_COLORS = ['#2c58d6','#d8362a','#b84bc8','#22a85a','#f0b21b'];
 // Ground colors for paper; "auto" picks one from the last picture's brightness.
@@ -1949,8 +1954,7 @@ function showCurrentSource(){
    for each station, a glowing dot in its line's color for each train.
    A train standing at a station is drawn larger, and plays longer and
    louder. Each voice is a family of lines; height on the map is pitch.
-   Works wherever the page may reach the MTA (antfugue.com, a local copy);
-   a claude.ai page may not, and says so.
+   Runs only in Eric's own copy, opened as a file (see LIVE_TRAINS).
    Stations and tracks: MTA open data (data.ny.gov), in meters east and
    north of 40.73 N, 73.94 W. Staten Island is left out.
    ===================================================================== */
@@ -2062,6 +2066,7 @@ function decodeFeed(b){
    none has ever answered, the caption on the stage says why
    --------------------------------------------------------------------- */
 async function pollTrains(){
+  if(!trainsOn) return;
   if(TR.busy||TR.blocked) return;
   TR.busy=true; let ok=0;
   await Promise.all(TRAIN_FEEDS.map(async (name,i)=>{
@@ -2379,6 +2384,7 @@ function trainVoice(i, runs, step, ts, pos, N, sd){
    pictureOpened, like any new picture's)
    --------------------------------------------------------------------- */
 function setSourceTrains(){
+  if(!trainsOn) return;
   cleanupFile(); ghost=null; loadTrainMap();
   SRC.kind='trains'; SRC.scene='trains'; SRC.el=TR.cv; TR.arrived.length=0; TR.nextPoll=Math.min(TR.nextPoll, TR.okAt?performance.now()+Math.max(0,TUNING.TRAIN_POLL_MS-(Date.now()-TR.okAt)):0);
   fitTrains(); TR.lastDraw=0; $('srcSel').value='trains';
@@ -2403,7 +2409,7 @@ function trainInfo(){
    train count and age, or why there is nothing
    --------------------------------------------------------------------- */
 function trainStatus(){
-  if(TR.blocked) return 'Live trains can’t load in this copy. Open antfugue.com/oramic';
+  if(TR.blocked) return 'Live trains can’t load in this copy';
   if(!TR.okAt) return TR.failed ? 'No answer from the MTA. Trying again…' : 'Connecting to the MTA…';
   const age=Math.round((Date.now()-TR.okAt)/1000);
   return `${new Date().toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})} · ${TR.total} trains`+(age>TUNING.TRAIN_POLL_MS/1000+25 ? ` · last heard ${age<120?age+' s':Math.round(age/60)+' min'} ago` : '');
@@ -3484,7 +3490,7 @@ function loadSession(quiet){
   applySettings(sessionSettings(s));
   restoreFolds(s);
   if(s.scene==='paper' && SRC.kind!=='paper') setSourcePaper();
-  else if(s.scene==='trains'){ if(SRC.kind!=='trains') setSourceTrains(); }
+  else if(s.scene==='trains'){ if(trainsOn && SRC.kind!=='trains') setSourceTrains(); }
   else if(s.scene && s.scene!=='paper' && SRC.kind==='demo' && DEMOS.includes(s.scene) && s.scene!==SRC.scene) setSourceDemo(s.scene);
   if(!quiet) toast('Last state loaded');
   return true;
@@ -3642,6 +3648,7 @@ function bindEvents(){
 function boot(){
   buildGUI(); buildMeters(); bindEvents(); pickVoice(0); openTab(isPhone() ? '' : 'picture'); refreshPresetList('b:Picture plays');
   const s=lsGet(LS_SES);
+  if(!trainsOn){ document.querySelector('#srcSel option[value="trains"]').remove(); if(s && s.scene==='trains') s.scene='gone'; }   // a session left on the trains opens the first demo instead
   setSourceDemo((s&&s.scene&&s.scene!=='paper'&&s.scene!=='trains'&&s.scene)||'fields');
   // paper first, then the settings, so the saved ground basis wins over the demo's
   if(s){ if(s.scene==='paper') setSourcePaper(); if(s.scene==='trains') setSourceTrains(); applySettings(sessionSettings(s)); restoreFolds(s); }
