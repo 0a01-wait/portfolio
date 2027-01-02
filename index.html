@@ -151,6 +151,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .f-oramic h3 { font-size: var(--t-big); letter-spacing: -0.045em; margin-left: -0.05em; }
 .f-oramic .player { grid-column: 1 / -1; display: grid; gap: 0.6rem; }
 .f-oramic .shot { aspect-ratio: 3832 / 2338; }
+.f-oramic .source { font-weight: 600; line-height: 1.35; margin-top: 0.4rem; }
 
 /* painterScope: words left, video running off the right edge */
 .f-painter { --from: var(--oramic); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr); gap: 2rem var(--gutter); align-items: end; padding: calc(var(--room) + 1rem) 0 var(--room) var(--gutter); }
@@ -227,7 +228,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .f-painter .shot { order: -1; }
   .f-pelt .words { padding-top: 1.75rem; }
   .f-oramic .player { margin-inline: calc(-1 * var(--gutter)); }
-  .f-oramic .watch { padding-inline: var(--gutter); }
+  .f-oramic .watch, .f-oramic .source { padding-inline: var(--gutter); }
   .studio dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .live .clip { margin-left: calc(-1 * var(--gutter)); }
   .live { row-gap: 0; }
@@ -296,10 +297,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
         <p>Turns pictures into sound. Colors, outlines and shapes in a video are read as notes and voltages and sent to a modular synthesizer. Named for Daphne Oram, who drew sound directly onto film.</p>
         <p class="made">Instrument, built with openFrameworks and GLSL. Sends MIDI, OSC and CV.</p>
         <a class="go" href="oramic/" target="_blank" rel="noopener">Play Oramic Web in your browser</a>
+        <p class="made">Oramic Web is a smaller version with its own built-in synth. It plays your pictures and videos, your drawings and live subway trains.</p>
       </div>
       <div class="player" data-player="Oramic" data-autoplay>
         <div class="shot"><img src="oramic-picture-1812.webp" srcset="oramic-picture-960.webp 960w, oramic-picture-1812.webp 1812w" sizes="100vw" width="1812" height="1106" alt="Oramic playing an abstract painting in red, yellow, white and blue: a line sweeps across it, and circles mark the shapes being read, each tagged with its note"></div>
-        <div class="watch" role="group" aria-label="Oramic views">
+        <p class="source">These clips show the full desktop app, not Oramic Web.</p>
+        <div class="watch" role="group" aria-label="Oramic desktop app clips">
           <button type="button" aria-pressed="true" data-src="oramic-picture.mp4" data-label="a painting being played, a line sweeping across it">Picture</button>
           <button type="button" aria-pressed="false" data-src="oramic-controls.mp4" data-label="the controls, playing a picture">Controls</button>
           <button type="button" aria-pressed="false" data-src="oramic-hud.mp4" data-label="the HUD, playing a video">HUD</button>
@@ -466,7 +469,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 </main>
 
 <footer class="foot">
-  <span>© 2026 Ant_Fugue, New York</span>
+  <span>© 2027 Ant_Fugue, New York</span>
   <span>Header painting: live GLSL in WebGL2</span>
   <span class="rights">All artwork copyright its respective owners.</span>
 </footer>
